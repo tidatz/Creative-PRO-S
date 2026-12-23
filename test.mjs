@@ -3,15 +3,15 @@ import {readFileSync} from 'node:fs'
 import assert from 'node:assert/strict'
 const db=new PGlite()
 const id=n=>'00000000-0000-4000-8000-00000000000'+n
-await db.exec(`create role anon;create role authenticated;create schema auth;create table auth.users(id uuid primary key,email_confirmed_at timestamptz);
-insert into auth.users values ('${id(1)}',now()),('${id(2)}',now()),('${id(3)}',now());
+await db.exec(`create role anon;create role authenticated;create schema auth;create table auth.users(id uuid primary key,email_confirmed_at timestamptz,email text,deleted_at timestamptz);
+insert into auth.users(id,email_confirmed_at) values ('${id(1)}',now()),('${id(2)}',now()),('${id(3)}',now());
 create function auth.uid() returns uuid language sql as $$ select current_setting('cp.id')::uuid $$;
 create publication supabase_realtime;`)
 await db.exec(readFileSync('schema.sql','utf8'))
 const as=n=>db.exec("reset role; set role authenticated; set cp.id='"+id(n)+"'")
 const rpc=async(op='read',data={})=>(await db.query('select public.cp_app($1,$2) result',[op,JSON.stringify(data)])).rows[0].result
 for(let n of [1,2,3]){await as(n);await rpc('join',{name:'User'+n})}
-await db.exec("reset role;update cp_private.members set admin=true where id='"+id(1)+"'")
+await db.exec("reset role;insert into cp_private.owners values('admin@example.org');update auth.users set email='admin@example.org' where id='"+id(1)+"'")
 await as(1)
 const recipient='TEST merchant'
 await db.exec("reset role;insert into cp_private.gateway(digest) values(sha256(convert_to('fixture','UTF8')))");await as(1)

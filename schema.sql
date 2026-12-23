@@ -1,6 +1,7 @@
 begin;
 create schema cp_private;
 revoke all on schema cp_private from public,anon,authenticated;
+create table cp_private.owners(email text primary key);
 create table cp_private.members(
  id uuid primary key references auth.users on delete cascade,
  name text not null check(length(trim(name)) between 2 and 60),
@@ -30,7 +31,7 @@ alter table public.cp_messages enable row level security;
 revoke all on public.cp_messages from anon,authenticated,public;
 grant select on public.cp_messages to authenticated;
 create function public.cp_active() returns boolean language sql stable security definer set search_path='' as $$
- select exists(select 1 from cp_private.members where id=auth.uid() and (admin or expires>now()))
+ select exists(select 1 from cp_private.members m join auth.users u on u.id=m.id where m.id=auth.uid() and u.deleted_at is null and u.email_confirmed_at is not null and (m.expires>now() or (m.admin and exists(select 1 from cp_private.owners o where o.email=lower(u.email)))))
 $$;
 revoke all on function public.cp_active() from public,anon;
 grant execute on function public.cp_active() to authenticated;
@@ -48,6 +49,10 @@ begin
  select * into me from cp_private.members where id=uid;
  end if;
  if me.id is null then return '{"join":true}'; end if;
+ if exists(select 1 from cp_private.owners) then
+  select exists(select 1 from auth.users u join cp_private.owners o on o.email=lower(u.email) where u.id=uid and u.email_confirmed_at is not null and u.deleted_at is null) into me.admin;
+  update cp_private.members set admin=me.admin where id=uid and admin is distinct from me.admin;
+ end if;
  allowed:=public.cp_active();
 
  if op='send' then
