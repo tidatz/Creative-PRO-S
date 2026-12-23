@@ -1,0 +1,4 @@
+import {build} from 'esbuild'
+const {SUPABASE_URL:url,SUPABASE_PUBLISHABLE_KEY:key}=process.env
+if(!/^https:\/\/[a-z0-9]+\.supabase\.co$/.test(url||'')||!key?.startsWith('sb_publishable_'))throw Error('Weka SUPABASE_URL na SUPABASE_PUBLISHABLE_KEY pekee')
+await build({entryPoints:['client.js'],bundle:true,minify:true,target:'chrome95',outfile:'public/app.js',define:{SITE:JSON.stringify(process.env.CP_SITE||'https://creative-pros-tz.vercel.app'),PUBLIC_URL:JSON.stringify(url),PUBLIC_KEY:JSON.stringify(key)}})

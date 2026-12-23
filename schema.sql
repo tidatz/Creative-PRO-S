@@ -1,0 +1,114 @@
+begin;
+create schema cp_private;
+revoke all on schema cp_private from public,anon,authenticated;
+create table cp_private.members(
+ id uuid primary key references auth.users on delete cascade,
+ name text not null check(length(trim(name)) between 2 and 60),
+ expires timestamptz, admin boolean not null default false);
+create table cp_private.payments(
+ id bigint generated always as identity primary key,
+ member uuid not null references cp_private.members,
+ ref text unique, request_id uuid unique default gen_random_uuid(),
+ method text not null, amount integer default 2000 check(amount=2000),
+ sent timestamptz default now(), status text default 'Inasubiri',
+ reviewer uuid, reviewed timestamptz);
+
+create unique index cp_once on cp_private.payments(member) where status='Inasubiri';
+create table cp_private.sessions(
+ id bigint generated always as identity primary key,
+ title text not null check(length(trim(title)) between 3 and 110),
+ starts timestamptz not null, url text not null check(url ~ '^https://[^[:space:]]+$'),
+ replay boolean not null default false);
+create table cp_private.gateway(singleton boolean primary key default true check(singleton), digest bytea not null);
+create table public.cp_messages(
+ id bigint generated always as identity primary key,
+ sender uuid not null references cp_private.members,
+ name text not null, body text not null check(length(trim(body)) between 1 and 1000),
+ sent timestamptz not null default clock_timestamp());
+create index cp_sender on public.cp_messages(sender,sent desc);
+alter table public.cp_messages enable row level security;
+revoke all on public.cp_messages from anon,authenticated,public;
+grant select on public.cp_messages to authenticated;
+create function public.cp_active() returns boolean language sql stable security definer set search_path='' as $$
+ select exists(select 1 from cp_private.members where id=auth.uid() and (admin or expires>now()))
+$$;
+revoke all on function public.cp_active() from public,anon;
+grant execute on function public.cp_active() to authenticated;
+create policy cp_paid on public.cp_messages for select to authenticated using ((select public.cp_active()));
+alter publication supabase_realtime add table public.cp_messages;
+create function public.cp_app(op text, data jsonb default '{}') returns jsonb
+language plpgsql security definer set search_path='' set timezone='Africa/Dar_es_Salaam' as $$
+declare uid uuid:=auth.uid(); me cp_private.members; pay cp_private.payments;
+dest text; allowed boolean;
+begin
+ if uid is null or not exists(select 1 from auth.users where id=uid and email_confirmed_at is not null) then raise exception 'confirm_email'; end if;
+ select * into me from cp_private.members where id=uid;
+ if op='join' then
+ insert into cp_private.members(id,name) values(uid,trim(data->>'name')) on conflict do nothing;
+ select * into me from cp_private.members where id=uid;
+ end if;
+ if me.id is null then return '{"join":true}'; end if;
+ allowed:=public.cp_active();
+
+ if op='send' then
+ if not allowed then raise exception 'expired'; end if;
+ perform 1 from cp_private.members where id=uid for update;
+ if exists(select 1 from public.cp_messages where sender=uid and sent>clock_timestamp()-interval '1 second') then raise exception 'slow'; end if;
+ insert into public.cp_messages(sender,name,body) values(uid,me.name,trim(data->>'body'));
+ return 'true';
+ elsif op='rename' then
+ update cp_private.members set name=trim(data->>'name') where id=uid returning * into me;
+ elsif op in ('publish','remove','moderate') then
+ if not me.admin then raise exception 'forbidden'; end if;
+ if op='publish' then
+ if data ? 'id' then
+ update cp_private.sessions set title=data->>'title',starts=(data->>'starts')::timestamptz,url=data->>'url',replay=(data->>'replay')::boolean where id=(data->>'id')::bigint;
+ else
+ insert into cp_private.sessions(title,starts,url,replay) values(data->>'title',(data->>'starts')::timestamptz,data->>'url',(data->>'replay')::boolean);
+ end if;
+ elsif op='moderate' then delete from public.cp_messages where id=(data->>'id')::bigint;
+ else delete from cp_private.sessions where id=(data->>'id')::bigint; end if;
+ end if;
+ return jsonb_build_object('me',to_jsonb(me),'active',allowed,
+ 'members',case when me.admin then (select jsonb_agg(m order by m.name) from cp_private.members m) end,
+ 'payments',(select jsonb_agg(to_jsonb(p)||jsonb_build_object('name',m.name) order by p.sent desc) from cp_private.payments p join cp_private.members m on m.id=p.member where p.member=uid or me.admin),
+ 'sessions',(select jsonb_agg(case when allowed then to_jsonb(s) else to_jsonb(s)-'url' end order by s.starts desc) from cp_private.sessions s));
+end $$;
+revoke all on function public.cp_app(text,jsonb) from public,anon;
+grant execute on function public.cp_app(text,jsonb) to authenticated;
+
+create function public.cp_gateway(token text,action text,who uuid default null,request uuid default null,reference text default null,result text default null)
+returns jsonb language plpgsql security definer set search_path='' set timezone='Africa/Dar_es_Salaam' as $$
+declare p cp_private.payments;
+begin
+ if not exists(select 1 from cp_private.gateway where digest=sha256(convert_to(token,'UTF8'))) then raise exception 'forbidden'; end if;
+ if action='reserve' then
+ perform 1 from cp_private.members where id=who for update;
+ if not found then raise exception 'member'; end if;
+ select * into p from cp_private.payments where member=who and status='Inasubiri' for update;
+ if p.id is null then
+ if exists(select 1 from cp_private.payments where member=who and sent>now()-interval '1 minute') or (select count(*) from cp_private.payments where member=who and sent>now()-interval '1 hour')>=5 then raise exception 'slow';end if;
+ insert into cp_private.payments(member,method) values(who,'Snippe') returning * into p;
+ end if;
+ elsif action='bind' then
+ update cp_private.payments set ref=reference where request_id=request and member=who and ref is null and status='Inasubiri' returning * into p;
+ if not found then select * into p from cp_private.payments where request_id=request and ref=reference and member=who;end if;
+ elsif action='lookup' then
+ select * into p from cp_private.payments where ref=reference and (who is null or member=who);
+ elsif action='cancel' then
+ update cp_private.payments set status='Imekataliwa' where member=who and request_id=request and ref is null returning * into p;
+ elsif action='settle' then
+ select * into p from cp_private.payments where ref=reference for update;
+ if p.id is not null and p.status='Inasubiri' and result in ('completed','expired','failed') then
+ if result='completed' then
+ update cp_private.members set expires=greatest(now(),expires)+interval '1 month' where id=p.member;
+ end if;
+ update cp_private.payments set status=case when result='completed' then 'Imethibitishwa' else 'Imekataliwa' end,reviewed=now() where id=p.id returning * into p;
+ end if;
+ end if;
+ if p.id is null then raise exception 'missing';end if;
+ return to_jsonb(p);
+end $$;
+revoke all on function public.cp_gateway(text,text,uuid,uuid,text,text) from public,authenticated;
+grant execute on function public.cp_gateway(text,text,uuid,uuid,text,text) to anon;
+commit;
