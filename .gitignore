@@ -1,0 +1,8 @@
+.env*
+node_modules/
+out/
+*.p12
+*.jks
+*.apk
+public/app.js
+*.log
