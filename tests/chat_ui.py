@@ -35,6 +35,7 @@ def page(w):
     t.set_default_timeout(12000)
     t.route("https://creativepros.invalid/*",lambda r:r.fulfill(path="public/"+r.request.url.split("/")[-1]))
     t.route("https://*.supabase.co/**",respond)
+    t.route("https://digital-elites.vercel.app/api/turn",lambda r:r.fulfill(json={"iceServers":[]},headers={"Access-Control-Allow-Origin":"*"}))
     t.route_web_socket("**/*",lambda ws:None)
     t.add_init_script("localStorage.setItem('de:intro','seen')")
     t.goto("https://creativepros.invalid/index.html")
