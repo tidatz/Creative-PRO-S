@@ -7,6 +7,7 @@ import android.graphics.Color;
 import java.io.*;
 public class MainActivity extends Activity {
  WebView web;
+ View expanded; WebChromeClient.CustomViewCallback exitVideo;
  ValueCallback<android.net.Uri[]> chooser;
  protected void onActivityResult(int request,int result,android.content.Intent data){
   super.onActivityResult(request,result,data);
@@ -45,6 +46,12 @@ public class MainActivity extends Activity {
   WebSettings s=web.getSettings();
   s.setJavaScriptEnabled(true);s.setDomStorageEnabled(true);s.setAllowFileAccess(false);s.setAllowContentAccess(false);
   web.setWebChromeClient(new WebChromeClient(){
+  public void onShowCustomView(View view,CustomViewCallback callback){
+   if(expanded!=null){callback.onCustomViewHidden();return;}
+   expanded=view;exitVideo=callback;
+   root.addView(view,new android.widget.FrameLayout.LayoutParams(-1,-1));web.setVisibility(View.GONE);
+  }
+  public void onHideCustomView(){closeVideo();}
   public boolean onShowFileChooser(WebView v,ValueCallback<android.net.Uri[]> callback,FileChooserParams params){
    if(!"https://creativepros.invalid/index.html".equals(v.getUrl()))return false;
    if(chooser!=null)chooser.onReceiveValue(null);
@@ -77,5 +84,10 @@ public class MainActivity extends Activity {
   });
   setContentView(root);receive(getIntent());web.loadUrl("https://creativepros.invalid/index.html");
  }
- public void onBackPressed(){web.evaluateJavascript("window.goBack && window.goBack()",r->{if(!"true".equals(r))finish();});}
+ private void closeVideo(){
+  if(expanded==null)return;
+  ((ViewGroup)expanded.getParent()).removeView(expanded);expanded=null;
+  web.setVisibility(View.VISIBLE);exitVideo.onCustomViewHidden();
+ }
+ public void onBackPressed(){if(expanded!=null){closeVideo();return;}web.evaluateJavascript("window.goBack && window.goBack()",r->{if(!"true".equals(r))finish();});}
 }

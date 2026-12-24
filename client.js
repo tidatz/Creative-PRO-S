@@ -234,6 +234,227 @@ function roleButton(m) {
     "soft role",
   );
 }
+let chosen,
+  originScreen = "sessions",
+  detachPlayer,
+  queue = Promise.resolve();
+const record = (s) => state.viewing?.[s.id] || {};
+const keyOf = (s) => (s.series ? "s:" + s.series.toLowerCase() : "id:" + s.id);
+const partsOf = (s) =>
+  state.sessions
+    .filter((x) => x.replay && keyOf(x) === keyOf(s))
+    .sort((a, b) => a.part - b.part);
+const currentLesson = () =>
+  state?.sessions?.find((x) => x.replay && x.id === chosen);
+const clockTime = (n) =>
+  Math.floor(n / 60) + ":" + String(Math.floor(n % 60)).padStart(2, "0");
+function percent(list) {
+  const score = list.reduce((sum, s) => {
+    const p = record(s);
+    return (
+      sum +
+      (p.done ? 1 : p.duration ? Math.min(0.99, p.seconds / p.duration) : 0)
+    );
+  }, 0);
+  return score === list.length
+    ? 100
+    : Math.min(99, Math.round((score * 100) / list.length));
+}
+function resumable(list) {
+  const left = list.filter((x) => !record(x).done);
+  return (
+    left
+      .filter((x) => record(x).seconds > 0)
+      .sort(
+        (a, b) => Date.parse(record(b).touched) - Date.parse(record(a).touched),
+      )[0] ||
+    left[0] ||
+    list[0]
+  );
+}
+function continueTile(items) {
+  if (!state.active) return "";
+  for (const s of items
+    .filter((x) => record(x).touched)
+    .sort(
+      (a, b) => Date.parse(record(b).touched) - Date.parse(record(a).touched),
+    )) {
+    const list = partsOf(s);
+    if (percent(list) === 100) continue;
+    const next = resumable(list);
+    return tile(
+      "lesson:" + next.id,
+      "play-circle",
+      tr("Continue watching", "Endelea kutazama"),
+      esc(next.series || next.title) +
+        " · " +
+        percent(list) +
+        "%" +
+        (next.part ? " · " + tr("Part ", "Sehemu ") + next.part : ""),
+    );
+  }
+  return "";
+}
+function library(items, limit = Infinity) {
+  const courses = new Map();
+  for (const x of items) if (!courses.has(keyOf(x))) courses.set(keyOf(x), x);
+  return Array.from(courses.values())
+    .slice(0, limit)
+    .map((s) => {
+      const list = partsOf(s),
+        next = resumable(list),
+        pct = percent(list),
+        art = list.find((x) => x.cover);
+      const title = s.series || s.title,
+        keywords = list
+          .map((x) => x.title + " " + (x.instructor || ""))
+          .join(" ");
+      return `<article class="course" data-item="${topic(title + " " + keywords)}" data-keywords="${esc(keywords)}">${art ? '<img alt="" class="poster" loading="lazy" data-cover="' + esc(art.cover) + '">' : cover(title)}
+ <small>${list.length} ${tr(list.length === 1 ? "lesson" : "lessons", "masomo")} · ${pct}%</small><h2 translate="no">${esc(title)}</h2>
+ ${next.instructor ? '<p translate="no">' + esc(next.instructor) + "</p>" : ""}
+ <progress value="${pct}" max="100"></progress>${btn("lesson:" + next.id, pct === 100 ? tr("Review course", "Rudia kozi") : pct ? tr("Continue watching", "Endelea kutazama") : tr("View course", "Fungua kozi"))}</article>`;
+    })
+    .join("");
+}
+function details() {
+  const s = currentLesson();
+  if (!s) return btn("replays", tr("Back to recordings", "Rudi kwenye rekodi"));
+  const list = partsOf(s),
+    idx = list.indexOf(s),
+    p = record(s),
+    pct = percent(list),
+    next = list[idx + 1];
+  const name = s.instructor || list.find((x) => x.instructor)?.instructor;
+  const label = tr("Part", "Sehemu");
+  const back = btn("courseBack", "‹ " + tr("Back", "Rudi"), "clear");
+  const can = state.active && (s.video || s.url);
+  const image = s.cover
+    ? '<img alt="" class="poster" data-cover="' + esc(s.cover) + '">'
+    : cover(s.title);
+  return `<section class="study"><div class="trail">${back}<span>${label} ${idx + 1} / ${list.length}</span></div>
+ <div class="learn"><div class="lessonmain">
+ <div class="screenbox">${can && s.video ? '<video playsinline controls preload="metadata"></video>' : image}</div>
+ <div id="mediaHint" role="status">${can && s.video && p.seconds && !p.done ? tr("Resume at ", "Endelea kuanzia ") + clockTime(p.seconds) : ""}</div>
+ <div class="eyebrow" translate="no">${esc(s.series || tr("Recording", "Rekodi"))}</div>
+ <h1 translate="no">${esc(s.title)}</h1>
+ ${name ? `<div class="tutor"><b>${esc(Array.from(name)[0])}</b><div><small>${tr("Instructor", "Mkufunzi")}</small><strong translate="no">${esc(name)}</strong></div></div>` : ""}
+ ${!can ? btn("pay", "Lipia ili ufungue") : s.video ? "" : '<a class="wide" target="_blank" rel="noopener noreferrer" href="' + esc(s.url) + '">' + tr("Open external video", "Fungua video ya nje") + "</a><small>" + tr("Mark the lesson complete when you return.", "Ukirudi, weka alama kuwa umemaliza.") + "</small>"}
+ ${can ? `<div class="learnActions">${btn("complete", p.done ? tr("✓ Completed", "✓ Imekamilika") : tr("Mark complete", "Nimemaliza"), "soft")}${next ? btn("lesson:" + next.id, tr("Next part →", "Inayofuata →")) : ""}</div>` : ""}
+ </div><article class="chapters"><div class="line"><h2>${tr("Course progress", "Maendeleo ya kozi")}</h2><b id="pct">${pct}%</b></div><progress max="100" value="${pct}"></progress>
+ ${list.map((x, i) => btn("lesson:" + x.id, `<b>${record(x).done ? "✓" : String(x.part || 1).padStart(2, "0")}</b><span translate="no">${esc(x.title)}<small>${record(x).done ? tr("Completed", "Imekamilika") : i === idx ? tr("Current lesson", "Somo la sasa") : record(x).seconds ? clockTime(record(x).seconds) : label + " " + (x.part || 1)}</small></span>${ic("play-circle")}`, "chapter clear " + (i === idx ? "selected" : ""))).join("")}
+ </article></div></section>`;
+}
+function remember(s, seconds, duration, done) {
+  const account = user.id,
+    source = s.video || s.url;
+  const data = {
+    lesson: s.id,
+    seconds: Math.floor(seconds),
+    duration: Math.ceil(duration),
+    done: !!(done || record(s).done),
+    source,
+  };
+  state.viewing ??= {};
+  state.viewing[s.id] = { ...data, touched: new Date().toISOString() };
+  if ($("#pct")) {
+    const pct = percent(partsOf(s));
+    $("#pct").textContent = pct + "%";
+    $(".chapters progress").value = pct;
+  }
+  queue = queue
+    .then(async () => {
+      if (user?.id !== account) return;
+      await rpc("progress", data);
+    })
+    .catch(() => {
+      if (user?.id === account)
+        notice(
+          tr(
+            "Progress not synced. Check your connection.",
+            "Maendeleo hayajahifadhiwa. Kagua mtandao.",
+          ),
+        );
+    });
+  return queue;
+}
+async function player() {
+  const v = $(".screenbox video"),
+    s = currentLesson();
+  if (!v || !s) return;
+  const hint = $("#mediaHint");
+  let last = -1,
+    ready = false;
+  const save = (finish = false) => {
+    if (
+      !user ||
+      !state ||
+      !ready ||
+      !Number.isFinite(v.duration) ||
+      !v.duration ||
+      (!finish && !v.currentTime)
+    )
+      return;
+    const sec = Math.floor(v.currentTime);
+    if (!finish && last === sec) return;
+    last = sec;
+    remember(s, v.currentTime, v.duration, finish);
+  };
+  const hide = () => {
+    if (document.hidden) save();
+  };
+  document.addEventListener("visibilitychange", hide);
+  detachPlayer = () => {
+    document.removeEventListener("visibilitychange", hide);
+    save();
+    ready = false;
+    v.pause();
+    v.removeAttribute("src");
+    v.load();
+  };
+  const problem = () => {
+    if (v.isConnected && v.getAttribute("src"))
+      hint.innerHTML = btn(
+        "retryVideo",
+        tr("Video unavailable · Retry", "Video haipatikani · Jaribu tena"),
+        "clear",
+      );
+  };
+  v.onloadedmetadata = () => {
+    const p = record(s);
+    if (p.seconds && !p.done && p.seconds < v.duration)
+      v.currentTime = p.seconds;
+    ready = true;
+  };
+  v.onplay = () => (hint.textContent = "");
+  v.ontimeupdate = () => {
+    if (!v.paused && Math.abs(v.currentTime - last) >= 10) save();
+  };
+  v.onpause = () => save();
+  v.onseeked = () => save();
+  v.onended = () => {
+    save(true);
+    render();
+  };
+  v.onerror = problem;
+  try {
+    const { data, error } = await storeMedia().createSignedUrl(s.video, 7200);
+    if (error) throw error;
+    if (!v.isConnected) return;
+    v.src = data.signedUrl;
+    if (s.cover) {
+      const art = await storeMedia().createSignedUrl(s.cover, 3600);
+      if (art.data && v.isConnected && v.paused) v.poster = art.data.signedUrl;
+    }
+  } catch {
+    if (v.isConnected)
+      hint.innerHTML = btn(
+        "retryVideo",
+        tr("Retry video", "Jaribu tena"),
+        "clear",
+      );
+  }
+}
+
 function courseList(items, admin = false) {
   return [...items]
     .sort(
@@ -249,7 +470,7 @@ function studioFields() {
   const series = [
     ...new Set((state.sessions || []).map((x) => x.series).filter(Boolean)),
   ];
-  return `<fieldset class="studio"><legend>${tr("Video or meeting link", "Video au kiungo cha mkutano")}</legend>
+  return `${input("instructor", tr("Instructor name", "Jina la mkufunzi"), "text", edit?.instructor || "", "maxlength=90")}<fieldset class="studio"><legend>${tr("Video or meeting link", "Video au kiungo cha mkutano")}</legend>
  ${input("url", "Kiungo cha HTTPS", "url", edit?.url || "", 'placeholder="https://…"')}
  <label>${tr("Upload recording", "Pakia rekodi")} · MP4 / WebM<input name="movie" type="file" accept="video/mp4,video/webm"></label>
  <small>${tr("Up to 50 MB. Uploading a video saves this as a recording.", "Hadi MB 50. Ukipakia video kipindi kitahifadhiwa kama rekodi.")}</small>
@@ -557,15 +778,14 @@ function dashboard() {
         "<h2>Malipo ya karibuni</h2>" +
         (mine.slice(0, 3).map(list).join("") || "<p>Hakuna malipo bado.</p>")
       );
+    case "course":
+      return details();
     case "home":
       return (
         `<div class="eyebrow">${en ? "Member dashboard" : "Dashibodi ya mwanachama"}</div><h1>${en ? "Welcome" : "Karibu"}, ${esc(me.name.trim().split(" ")[0])}!</h1>
-        <div class="panels"><article class="passcard">` +
+        ${continueTile(old)}<div class="panels"><article class="passcard">` +
         `<h3>${ic("checkmark-circle-outline")}Uanachama wako</h3><strong class="status">${active ? "Hai" : pending ? "Inasubiri" : me.expires ? "Imeisha" : "Haujaanza"}</strong><p>${until}</p>${btn("pay", active ? "Angalia malipo" : access)}</article><article class="next livecard"><h3>${ic("videocam-outline")}${next && Date.parse(next.starts) <= Date.now() ? (en ? "Live session" : "Kipindi cha moja kwa moja") : "Kipindi kijacho"}</h3><h2 translate="${next ? "no" : "yes"}">${next ? esc(next.title) : "Ratiba mpya itaonekana hapa"}</h2><p>${next ? dt(next.starts) + " EAT" : "Unaweza kutafuta rekodi za awali."}</p>${next?.url && /^https:\/\//i.test(next.url) && Date.parse(next.starts) <= Date.now() ? '<a class="wide" rel="noopener noreferrer" href="' + esc(next.url) + '">Fungua kiungo cha kipindi</a>' : btn(next ? "sessions" : "replays", next ? "Angalia ratiba" : "Tazama rekodi")}</article></div>${tile("chat", "chatbubbles-outline", "Gumzo la jamii", "Uliza swali au shiriki kazi yako")}<div class="line"><h2>Masomo ya karibuni</h2>${btn("replays", "Yote →", "clear")}</div><section class="grid">${
-          old
-            .slice(0, 3)
-            .map((s) => session(s))
-            .join("") || "<p>Hakuna rekodi bado.</p>"
+          library(old, 3) || "<p>Hakuna rekodi bado.</p>"
         }</section>`
       );
     case "members":
@@ -590,7 +810,7 @@ function dashboard() {
         '<section class="grid">' +
         ((filter === "up"
           ? up.map((s) => session(s)).join("")
-          : courseList(old)) ||
+          : library(old)) ||
           "<article>Hakuna vipindi kwenye sehemu hii bado.</article>") +
         "</section>"
       );
@@ -776,7 +996,9 @@ function search() {
   const items = [...main.querySelectorAll("[data-item]")];
   for (const x of items)
     x.hidden = !(
-      x.textContent.toLowerCase().includes(q) &&
+      (x.textContent + " " + (x.dataset.keywords || ""))
+        .toLowerCase()
+        .includes(q) &&
       (!v || ["Zote", "Wote"].includes(v) || x.dataset.item === v)
     );
   $("#nothing").hidden = !items.length || items.some((x) => !x.hidden);
@@ -787,6 +1009,8 @@ main.oninput = (e) => {
 const languageButton = () =>
   btn("language", en ? "Kiswahili" : "English", "clear lang");
 function render() {
+  detachPlayer?.();
+  detachPlayer = null;
   document.documentElement.lang = en ? "en" : "sw";
   $(".wait").setAttribute("aria-label", en ? "Loading" : "Inapakia");
   draw();
@@ -826,6 +1050,7 @@ function render() {
     refresh();
   });
   localize(main);
+  if (screen === "course") player();
   posters().catch(() => {});
 }
 function switchLanguage() {
@@ -929,7 +1154,9 @@ function draw() {
             btn(
               k,
               ic((k === "pay" ? "card" : i) + "-outline") + t,
-              k === screen ? "on" : "",
+              k === screen || (screen === "course" && k === "sessions")
+                ? "on"
+                : "",
             ),
           )
           .join("") +
@@ -961,6 +1188,11 @@ function draw() {
   }
 }
 async function sync(op = "read", data = {}, dest = screen) {
+  if (detachPlayer) {
+    detachPlayer();
+    detachPlayer = null;
+    await queue;
+  }
   const current = epoch;
   const next = await rpc(op, data);
   if (current !== epoch) return;
@@ -1047,6 +1279,9 @@ async function act(k, d, el) {
     return notice("Manenosiri hayafanani. Rudia tena.");
   if (k === "retry") return init();
   if (k === "logout") {
+    detachPlayer?.();
+    detachPlayer = null;
+    await queue;
     const { error } = await db.auth.signOut({ scope: "local" });
     if (error) throw error;
     state = user = null;
@@ -1152,18 +1387,28 @@ async function act(k, d, el) {
       );
     return;
   }
-  if (k.startsWith("watch:")) {
-    const s = state.sessions.find((x) => String(x.id) === k.slice(6));
-    if (!s?.video) return;
-    const { data, error } = await storeMedia().createSignedUrl(s.video, 7200);
-    if (error) throw error;
-    const modal = showDialog(
-      '<h2 translate="no">' +
-        esc(s.title) +
-        '</h2><video playsinline controls preload="metadata"></video>',
+  if (k.startsWith("watch:") || k.startsWith("lesson:")) {
+    if (screen !== "course") originScreen = screen;
+    chosen = Number(k.split(":")[1]);
+    screen = "course";
+    return render();
+  }
+  if (k === "courseBack") {
+    screen = originScreen;
+    return render();
+  }
+  if (k === "retryVideo") return render();
+  if (k === "complete") {
+    const s = currentLesson();
+    if (!s || record(s).done) return;
+    const v = $(".screenbox video");
+    await remember(
+      s,
+      v?.currentTime || record(s).seconds || 0,
+      Number.isFinite(v?.duration) ? v.duration : record(s).duration || 0,
+      true,
     );
-    modal.querySelector("video").src = data.signedUrl;
-    return;
+    return render();
   }
   if (d) {
     await sync(k, d);
@@ -1240,6 +1485,11 @@ window.goBack = () => {
     return true;
   }
   if (busy) return true;
+  if (screen === "course") {
+    screen = originScreen;
+    render();
+    return true;
+  }
   if (screen === "welcome" || screen === "home" || state?.join) return false;
   screen = user ? (screen === "editor" ? "admin" : "home") : "welcome";
   render();

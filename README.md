@@ -1,10 +1,10 @@
 # Digital Elites by Creative PRO’S
 
-Toleo 3.5 la Android na kivinjari. Uanachama ni TSh 2,000 kwa mwezi wa kalenda. Kila malipo huanzishwa na mwanachama. Hakuna makato ya moja kwa moja.
+Toleo 3.6 la Android na kivinjari. Uanachama ni TSh 2,000 kwa mwezi wa kalenda. Kila malipo huanzishwa na mwanachama. Hakuna makato ya moja kwa moja.
 
 ## Kuanza kwenye Android
 
-Pakua DigitalElites-3.5.apk kutoka kwenye ujumbe wa mradi. Toleo hili linaweza kusasisha Digital Elites 3.0. Creative PRO’S 2.0 ina kitambulisho kingine. Ingia kwa akaunti yako iliyothibitishwa. Wasifu una njia ya kubadili jina na kutoka. Taarifa za malipo na ratiba zinapatikana kwa kugusa kengele ukiwa ndani ya app.
+Pakua DigitalElites-3.6.apk kutoka kwenye ujumbe wa mradi. Toleo hili linaweza kusasisha Digital Elites 3.0. Creative PRO’S 2.0 ina kitambulisho kingine. Ingia kwa akaunti yako iliyothibitishwa. Wasifu una njia ya kubadili jina na kutoka. Taarifa za malipo na ratiba zinapatikana kwa kugusa kengele ukiwa ndani ya app.
 
 ## Muundo wa mradi
 
@@ -57,3 +57,6 @@ English is the default. The language button switches to Kiswahili and stores the
 For an existing 3.4 database apply studio.sql once. Fresh installations use only schema.sql.
 Admin > Members lets a full admin grant or revoke admin rights for a member. Check the member ID before confirming. Delegates can appoint others. Revocation does not revoke appointments they made. The owner is protected. Role events are recorded privately.
 Admin > + Session accepts an HTTPS URL or an MP4/WebM recording up to 50 MiB, plus a JPG, PNG or WebP cover up to 5 MiB. Use compatible codecs. No transcoding. Keep the app open during upload. Use a link for larger recordings. Storage quotas apply. Files are private with temporary signed links (video 2 hours, covers 1 hour). Existing signed links may remain usable until expiration. Course name and part must be supplied together. Use the same name for each part. Replays are sorted by course and part.
+
+## 3.6
+For 3.5 databases apply course.sql once. Fresh installs use schema.sql. The new instructor field accepts up to 90 characters. Replays with the same course name are grouped by part. Each published replay counts equally. A video contributes its last position divided by duration until completion. Completion persists on rewatch. Playback position is saved to the signed-in member's account on pause, seek, page hide and about every ten seconds during playback. Network access is needed. Replacing a source resets that lesson's progress. External links use manual completion. The percentage is an indicator for learners, not proof of attendance.

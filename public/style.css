@@ -1621,10 +1621,211 @@ header .brand {
 .inside .panels article.passcard .status {
   font-size: 28px;
 }
-.member.line{flex-wrap:wrap}
-.member .role{width:100%;font-size:14px;min-height:42px}
-.studio{border:1px solid #433933;padding:16px;border-radius:17px;margin:20px 0}
-.studio legend,.sequence{color:#ffad46;font-weight:700}
-.studio input[type=file]{height:auto;padding:12px 8px;font-size:14px}
-.poster,dialog video{width:100%;display:block;aspect-ratio:16/9;object-fit:cover;border-radius:14px;background:#121212;margin-bottom:12px}
-dialog video{object-fit:contain}
+.member.line {
+  flex-wrap: wrap;
+}
+.member .role {
+  width: 100%;
+  font-size: 14px;
+  min-height: 42px;
+}
+.studio {
+  border: 1px solid #433933;
+  padding: 16px;
+  border-radius: 17px;
+  margin: 20px 0;
+}
+.studio legend,
+.sequence {
+  color: #ffad46;
+  font-weight: 700;
+}
+.studio input[type="file"] {
+  height: auto;
+  padding: 12px 8px;
+  font-size: 14px;
+}
+.poster,
+dialog video {
+  width: 100%;
+  display: block;
+  aspect-ratio: 16/9;
+  object-fit: cover;
+  border-radius: 14px;
+  background: #121212;
+  margin-bottom: 12px;
+}
+dialog video {
+  object-fit: contain;
+}
+.study {
+  max-width: 1200px;
+  margin: auto;
+}
+.trail,
+.learnActions,
+.tutor,
+.chapter {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.trail {
+  justify-content: space-between;
+  color: #c3bab3;
+  font-size: 14px;
+  margin: 0 0 10px;
+}
+.trail button.clear {
+  padding: 0 12px 0 1px;
+  color: #ffad49;
+}
+.screenbox {
+  border-radius: 18px;
+  overflow: hidden;
+  background: #161616;
+  aspect-ratio: 16/9;
+  margin-bottom: 15px;
+}
+.screenbox video,
+.screenbox .poster,
+.screenbox .cover {
+  width: 100%;
+  height: 100%;
+  display: block;
+  margin: 0;
+  background-color: #000;
+}
+.study h1 {
+  font-size: clamp(23px, 5vw, 35px);
+  line-height: 1.16;
+  margin: 4px 0 15px;
+}
+.study .eyebrow {
+  margin: 16px 0 6px;
+}
+.tutor {
+  margin: 12px 0 17px;
+}
+.tutor b,
+.chapter b {
+  width: 38px;
+  height: 38px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: #422710;
+  color: #ffae51;
+  flex-shrink: 0;
+}
+.tutor strong,
+.study small {
+  display: block;
+}
+.study small,
+#mediaHint {
+  font-weight: 450;
+  font-size: 13px;
+  color: #c7c1bc;
+}
+.learnActions {
+  margin-top: 14px;
+  gap: 8px;
+}
+.learnActions button {
+  flex: 1;
+  font-size: 14px;
+  min-height: 46px;
+  padding: 9px;
+}
+.study article.chapters {
+  padding: 17px;
+  margin: 20px 0;
+}
+.chapters h2 {
+  font-size: 18px;
+  margin: 0;
+}
+#pct {
+  color: #ffab3c;
+}
+progress {
+  display: block;
+  appearance: none;
+  background: #383639;
+  border: 0;
+  height: 7px;
+  width: 100%;
+  border-radius: 10px;
+  overflow: hidden;
+  margin: 14px 0 18px;
+  accent-color: #ff9821;
+}
+progress::-webkit-progress-bar {
+  background: #383639;
+}
+progress::-webkit-progress-value {
+  background: linear-gradient(90deg, #ff7500, #ffbf3e);
+  border-radius: 10px;
+}
+.chapters button.chapter {
+  width: 100%;
+  text-align: left;
+  justify-content: start;
+  padding: 11px 9px;
+  color: #fafafa;
+  gap: 10px;
+  font-size: 14px;
+  margin: 3px 0;
+  min-height: 64px;
+}
+.chapter span {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.chapter b {
+  border-radius: 10px;
+  background: #2a292c;
+  color: #ddd;
+  font-size: 13px;
+  width: 32px;
+  height: 34px;
+}
+.chapter small {
+  margin-top: 4px;
+  font-size: 12px;
+}
+.chapters button.selected {
+  background: #332315;
+  border: 1px solid #925421;
+}
+.chapter.selected b {
+  color: black;
+  background: #ffa320;
+}
+.chapter.selected i {
+  color: #ffac38;
+}
+@media (min-width: 950px) {
+  .learn {
+    display: grid;
+    grid-template-columns: 1.75fr minmax(260px, 1fr);
+    gap: 20px;
+    align-items: start;
+  }
+  .study article.chapters {
+    margin-top: 0;
+  }
+}
+@media (max-width: 600px) {
+  .inside:has(.study) header {
+    margin-bottom: 0;
+    padding-bottom: 4px;
+  }
+  .study .trail {
+    margin-bottom: 5px;
+  }
+  .inside .study h1 {
+    font-size: 24px;
+  }
+}
