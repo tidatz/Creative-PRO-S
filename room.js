@@ -1,5 +1,5 @@
 // One active room per community. Each participant has one audio and one video transceiver.
-export async function joinRoom(panel,api,t,notice,video,alive,onEnd){
+export async function joinRoom(panel,api,t,notice,video,alive,onEnd,media=navigator.mediaDevices,observe=()=>{}){
  const peer=crypto.randomUUID(),links=new Map();
  let stream,display,cam,closed=false,busy=false,loop,joined=false,errors=0;
  const stop=s=>s?.getTracks().forEach(x=>x.stop());
@@ -15,18 +15,18 @@ export async function joinRoom(panel,api,t,notice,video,alive,onEnd){
   notice(e.message?.includes("room_full")?t("Call full (6)","Simu imejaa (6)"):t("Call unavailable. Check network and permissions.","Simu haipatikani. Kagua mtandao na ruhusa."));
  }
  try{
-  stream=await navigator.mediaDevices.getUserMedia({audio:true,video:video?{width:{ideal:640},height:{ideal:360}}:false});
+  stream=await media.getUserMedia({audio:true,video:video?{width:{ideal:640},height:{ideal:360}}:false});
   if(!alive()){stop(stream);return}
   cam=stream.getVideoTracks()[0];
   await api("join",{peer,video});joined=true;
-  if(!alive()){stop(stream);return}
+  if(!alive()){leave();return}
   panel.hidden=false;
   panel.innerHTML='<div class="line"><strong id="roomSize"></strong><button id="hang">'+t("Leave","Ondoka")+'</button></div><div class="participants"><div><video autoplay muted playsinline></video><small>'+t("You","Wewe")+'</small></div></div><div class="callTools"><button id="mute"></button><button id="camera"></button><button id="screen"></button></div>';
   const q=s=>panel.querySelector(s),audio=stream.getAudioTracks()[0],local=q("video");
   const labels=()=>{
    q("#mute").textContent=audio.enabled?t("Mute","Nyamazisha"):t("Unmute","Washa sauti");
    q("#camera").textContent=cam?t("Camera off","Zima kamera"):t("Camera on","Washa kamera");
-   q("#screen").hidden=!navigator.mediaDevices.getDisplayMedia;
+   q("#screen").hidden=!media.getDisplayMedia;
    q("#screen").textContent=display?t("Stop sharing","Acha kushiriki"):t("Share screen","Shiriki skrini");
    local.hidden=!track();local.srcObject=track()?new MediaStream([track()]):null;
   };
@@ -41,7 +41,7 @@ export async function joinRoom(panel,api,t,notice,video,alive,onEnd){
    const b=e.currentTarget;b.disabled=true;
    try{
     if(cam){cam.stop();cam=null}
-    else {const s=await navigator.mediaDevices.getUserMedia({video:{width:{ideal:640}}});if(closed)return stop(s);cam=s.getVideoTracks()[0]}
+    else {const s=await media.getUserMedia({video:{width:{ideal:640}}});if(closed)return stop(s);cam=s.getVideoTracks()[0]}
     await change();
    }catch(e){warn(e)}finally{b.disabled=false}
   };
@@ -50,7 +50,7 @@ export async function joinRoom(panel,api,t,notice,video,alive,onEnd){
    try{
     if(display){stop(display);display=null}
     else{
-     const s=await navigator.mediaDevices.getDisplayMedia({video:true,audio:false});
+     const s=await media.getDisplayMedia({video:true,audio:false});
      if(closed)return stop(s);
      display=s;s.getVideoTracks()[0].onended=()=>{if(display===s){display=null;change().catch(warn)}};
     }
@@ -72,11 +72,22 @@ export async function joinRoom(panel,api,t,notice,video,alive,onEnd){
    let link=links.get(p.id);
    if(!link){
     const pc=new RTCPeerConnection({iceServers:[{urls:"stun:stun.l.google.com:19302"}]});
+    observe(pc);
     const card=document.createElement("div"),remote=document.createElement("video"),label=document.createElement("small");
     card.append(remote,label);q(".participants").append(card);label.textContent=p.name+" …";
     remote.autoplay=remote.playsInline=remote.controls=true;
     const incoming=new MediaStream();remote.srcObject=incoming;
-    pc.ontrack=e=>{incoming.addTrack(e.track);remote.play().catch(()=>{})};
+    pc.ontrack=e=>{
+     incoming.addTrack(e.track);
+     const resume=()=>remote.play().catch(()=>{
+      if(card.querySelector("button"))return;
+      const play=document.createElement("button");
+      play.textContent=t("Play call audio","Sikiliza simu");
+      play.onclick=()=>remote.play().then(()=>play.remove()).catch(warn);
+      card.append(play);
+     });
+     e.track.onunmute=resume;resume();
+    };
     pc.onconnectionstatechange=()=>{label.textContent=p.name+" · "+({connected:t("Live","Moja kwa moja"),failed:t("Reconnect by rejoining","Ondoka ujiunge tena"),disconnected:t("Disconnected","Imekatika")}[pc.connectionState]||"…")};
     pc.addTrack(audio,stream);
     const sender=pc.addTransceiver(track()||"video",{direction:"sendrecv"}).sender;
