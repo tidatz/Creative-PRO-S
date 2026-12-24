@@ -1,10 +1,10 @@
 # Digital Elites by Creative PRO’S
 
-Toleo 3.8.2 la Android na kivinjari. Uanachama ni TSh 2,000 kwa mwezi wa kalenda. Kila malipo huanzishwa na mwanachama. Hakuna makato ya moja kwa moja.
+Web 5.0-rc1 · https://digital-elites.vercel.app/ · Android 5.0-rc1 ni source pekee. Uanachama ni TSh 2,000 kwa mwezi wa kalenda. Kila malipo huanzishwa na mwanachama. Hakuna makato ya moja kwa moja.
 
 ## Kuanza kwenye Android
 
-Pakua DigitalElites-3.8.2.apk kutoka kwenye ujumbe wa mradi. Toleo hili linaweza kusasisha Digital Elites 3.0. Creative PRO’S 2.0 ina kitambulisho kingine. Ingia kwa akaunti yako iliyothibitishwa. Wasifu una njia ya kubadili jina na kutoka. Taarifa za malipo na ratiba zinapatikana kwa kugusa kengele ukiwa ndani ya app.
+APK ya awali ni DigitalElites-3.8.2.apk. Toleo jipya la Android linahitaji kusainiwa kwa cheti cha awali. Toleo hili linaweza kusasisha Digital Elites 3.0. Creative PRO’S 2.0 ina kitambulisho kingine. Ingia kwa akaunti yako iliyothibitishwa. Wasifu una njia ya kubadili jina na kutoka. Taarifa za malipo na ratiba zinapatikana kwa kugusa kengele ukiwa ndani ya app.
 
 ## Muundo wa mradi
 
@@ -47,7 +47,7 @@ Nembo na picha za chapa zimetolewa kwa mradi huu. Ikoni ni za Ionicons chini ya 
 ## 3.3
 Existing installations apply terms.sql once. New databases use schema.sql only.
 Google OAuth web client callback https://zyybqocqndpqbqeqhnto.supabase.co/auth/v1/callback
-Enable Google in Supabase Auth with the client ID and secret. Set Site URL https://creative-pros-tz.vercel.app and allow https://creative-pros-tz.vercel.app/ and tz.digitalelites.community://auth/callback as redirect URLs. Do not put secrets in the app.
+Enable Google in Supabase Auth with the client ID and secret. Set Site URL https://digital-elites.vercel.app and allow https://digital-elites.vercel.app/ and tz.digitalelites.community://auth/callback as redirect URLs. Do not put secrets in the app.
 Onboarding photos from Pexels (3184291, 3184298, 5905709) for illustration.
 
 ## 3.4
@@ -66,9 +66,19 @@ Apply manage.sql once to a 3.6 database. New projects use schema.sql alone. Uplo
 The member name opens the management dialog. Demote delegated admins before blocking or deleting. Blocking denies Digital Elites access on subsequent server checks. Already issued signed URLs remain valid until expiry. Deletion removes the Digital Elites membership, messages, progress and terms acceptance. Payment and audit records remain. It does not delete shared Supabase identities or other TIDA services. Re-registration is possible. Use block to prevent rejoining.
 
 ## 3.8
-For an existing 3.7 database run security.sql once before deploying this build. New installations use schema.sql. Update old clients before enabling 2FA. Profile > Account security lists the last 30 Digital Elites sign-ins recorded from this version. Disconnect revokes access to Digital Elites for that Supabase session. An online foreground client checks every minute and when visible again. Already issued media URLs remain valid until they expire. Authenticator enrolment and password resets affect the shared Supabase identity. Keep a secure authenticator backup. Google sign-in requires the provider configuration described above. Android 11+ supports optional local app lock with strong biometrics or device credentials, independent of account authentication.
+For an existing 3.7 database run security.sql once before deploying this build. New installations use schema.sql. Update old clients before enabling 2FA. Profile > Account security lists the last 30 Digital Elites sign-ins recorded from this version. Disconnect revokes access to Digital Elites for that Supabase session. An online foreground client checks every 30 seconds when idle and when visible again. Already issued media URLs remain valid until they expire. Authenticator enrolment and password resets affect the shared Supabase identity. Keep a secure authenticator backup. Google sign-in requires the provider configuration described above. Android 11+ supports optional local app lock with strong biometrics or device credentials, independent of account authentication.
 Self-deletion requires a non-admin membership, a login within ten minutes, no pending payment and DELETE confirmation. Payment and audit history remains. Session-only email login uses sessionStorage. Do not assume closing a tab destroys a browser session if the browser restores tabs.
 Test with npm test, node payment.test.cjs and, after build, a local Playwright Chromium via DE_CHROMIUM in tests/security_ui.py. UI tests use mocked accounts.
  
 ## 3.8.1
 Android na web hutumia digital-elites.vercel.app kwa malipo. Ombi linalosubiri linakaguliwa bila kuanzisha malipo mapya. Ongeza https://digital-elites.vercel.app/ na tz.digitalelites.community://auth/callback kwenye Supabase Redirect URLs.
+
+## 5.0-rc1 · 24 December 2026
+
+The public Vercel web build includes the 3.8 fixes and selected roadmap features. Android bundles local assets, so existing installations need a separately signed update. Android 11+ uses strong biometrics or the device credential as a local app lock. It does not replace Supabase authentication. Test enrollment, cancellation, backgrounding, relaunch and disabling on physical hardware before release.
+
+- Private video playback speed, opt-in next lesson, PiP where supported, file validation and countdowns. Upload cap remains 50 MiB.
+- Private profile metadata shared with the TIDA Auth identity, lesson progress and recently watched history, Google Calendar event drafts (one hour, editable), monthly confirmed revenue in TZS, filtering within the latest 100 chat messages.
+- The 3.8 helper migration has been applied. A pre-change private in-project snapshot contains 12 application tables and routine definitions. It is not disaster recovery. Include the snapshot in retention and erasure reviews. No Auth accounts or storage objects were exported.
+- Run the local tests described in RELEASE-3.8-MAINTENANCE.md plus tests/responsive_ui.py. Historical pre-release instructions there are superseded by this note.
+- Pending verification: new Google sign-in and real email delivery, live Snippe webhook and reconciliation, physical Android fingerprint and signed upgrade. Deferred: large video processing, subscription changes, advanced profiles, messaging and moderation, Founders Hub, AI, XP, push, offline mode and store publication.

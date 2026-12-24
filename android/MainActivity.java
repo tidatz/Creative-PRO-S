@@ -6,29 +6,54 @@ import android.view.*;
 import android.graphics.Color;
 import java.io.*;
 public class MainActivity extends Activity {
- private boolean prompting=false, locked=false;
+ private boolean prompting=false, locked=false, foreground=false;
+ private android.os.CancellationSignal authSignal;
+ private int authenticators(){
+   return android.hardware.biometrics.BiometricManager.Authenticators.BIOMETRIC_STRONG |
+          android.hardware.biometrics.BiometricManager.Authenticators.DEVICE_CREDENTIAL;
+ }
+ private boolean availableLock(){
+   if(android.os.Build.VERSION.SDK_INT<30)return false;
+   android.hardware.biometrics.BiometricManager manager=getSystemService(android.hardware.biometrics.BiometricManager.class);
+   return manager!=null && manager.canAuthenticate(authenticators())==android.hardware.biometrics.BiometricManager.BIOMETRIC_SUCCESS;
+ }
  private boolean enabledLock(){return getSharedPreferences("guard",MODE_PRIVATE).getBoolean("enabled",false);}
  public class DeviceGuard {
+  @JavascriptInterface public boolean available(){return availableLock();}
   @JavascriptInterface public boolean enabled(){return enabledLock();}
   @JavascriptInterface public void toggle(){runOnUiThread(()->{if(ready&&!locked&&!prompting)unlock(true);});}
  }
  private void unlock(boolean toggle){
-  if(android.os.Build.VERSION.SDK_INT<30 || prompting)return;
+  if(android.os.Build.VERSION.SDK_INT<30 || prompting || !foreground)return;
+  if(!availableLock()){
+   android.widget.Toast.makeText(this,"Check Android screen lock / Kagua kufuli la simu",android.widget.Toast.LENGTH_LONG).show();
+   if(locked) finish();
+   return;
+  }
+  final android.os.CancellationSignal signal=new android.os.CancellationSignal();
+  authSignal=signal;
   prompting=true;
   new android.hardware.biometrics.BiometricPrompt.Builder(this)
     .setTitle("Digital Elites")
     .setSubtitle(toggle?(enabledLock()?"Disable app lock / Zima kufuli":"Enable app lock / Washa kufuli"):"Unlock / Fungua")
-    .setAllowedAuthenticators(android.hardware.biometrics.BiometricManager.Authenticators.BIOMETRIC_STRONG | android.hardware.biometrics.BiometricManager.Authenticators.DEVICE_CREDENTIAL)
-    .build().authenticate(new android.os.CancellationSignal(),getMainExecutor(),new android.hardware.biometrics.BiometricPrompt.AuthenticationCallback(){
+    .setAllowedAuthenticators(authenticators())
+    .build().authenticate(signal,getMainExecutor(),new android.hardware.biometrics.BiometricPrompt.AuthenticationCallback(){
       public void onAuthenticationSucceeded(android.hardware.biometrics.BiometricPrompt.AuthenticationResult result){
-       prompting=false;locked=false;
+       if(signal!=authSignal || isFinishing() || isDestroyed())return;
+       authSignal=null;
+       prompting=false;
+       if(!foreground){locked=enabledLock();return;}
+       locked=false;
        if(toggle)getSharedPreferences("guard",MODE_PRIVATE).edit().putBoolean("enabled",!enabledLock()).commit();
+       deliver();
        web.setVisibility(View.VISIBLE);
        if(enabledLock())getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
        else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE);
        web.evaluateJavascript("window.guardUpdated && window.guardUpdated()",null);
       }
       public void onAuthenticationError(int err,CharSequence message){
+       if(signal!=authSignal || isFinishing() || isDestroyed())return;
+       authSignal=null;
        prompting=false;
        android.widget.Toast.makeText(MainActivity.this,message,android.widget.Toast.LENGTH_SHORT).show();
        if(locked)finish();
@@ -36,6 +61,11 @@ public class MainActivity extends Activity {
     });
  }
  protected void onStop(){
+  foreground=false;
+  if(authSignal!=null){
+    android.os.CancellationSignal previous=authSignal;
+    authSignal=null;prompting=false;previous.cancel();
+  }
   if(enabledLock()){
    locked=true;closeVideo();web.setVisibility(View.INVISIBLE);
    web.evaluateJavascript("document.querySelectorAll('video').forEach(v=>v.pause())",null);
@@ -44,6 +74,7 @@ public class MainActivity extends Activity {
  }
  protected void onResume(){
   super.onResume();
+  foreground=true;
   if(locked)unlock(false);
  }
  WebView web;
@@ -65,7 +96,7 @@ public class MainActivity extends Activity {
   if(code!=null && code.matches("[a-zA-Z0-9_-]{16,256}")){pending=code;deliver();}
  }
  private void deliver(){
-  if(ready && pending!=null){
+  if(ready && !locked && pending!=null){
    web.evaluateJavascript("window.receiveCode('"+pending+"')",null);pending=null;
   }
  }
@@ -88,7 +119,7 @@ public class MainActivity extends Activity {
   s.setJavaScriptEnabled(true);s.setDomStorageEnabled(true);s.setAllowFileAccess(false);s.setAllowContentAccess(false);
   web.setWebChromeClient(new WebChromeClient(){
   public void onShowCustomView(View view,CustomViewCallback callback){
-   if(expanded!=null){callback.onCustomViewHidden();return;}
+   if(locked||expanded!=null){callback.onCustomViewHidden();return;}
    expanded=view;exitVideo=callback;
    root.addView(view,new android.widget.FrameLayout.LayoutParams(-1,-1));web.setVisibility(View.GONE);
   }
@@ -132,7 +163,7 @@ public class MainActivity extends Activity {
  private void closeVideo(){
   if(expanded==null)return;
   ((ViewGroup)expanded.getParent()).removeView(expanded);expanded=null;
-  web.setVisibility(View.VISIBLE);exitVideo.onCustomViewHidden();
+  web.setVisibility(locked?View.INVISIBLE:View.VISIBLE);exitVideo.onCustomViewHidden();
  }
  public void onBackPressed(){if(expanded!=null){closeVideo();return;}web.evaluateJavascript("window.goBack && window.goBack()",r->{if(!"true".equals(r))finish();});}
 }

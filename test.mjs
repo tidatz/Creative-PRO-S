@@ -12,6 +12,7 @@ insert into auth.sessions(id,user_id) select id,id from auth.users;
 create table auth.mfa_factors(user_id uuid,status text,factor_type text);
 create publication supabase_realtime;create schema storage;create table storage.buckets(id text,name text,public boolean,file_size_limit bigint,allowed_mime_types text[]);create table storage.objects(bucket_id text,name text);`);
 await db.exec(readFileSync("schema.sql", "utf8"));
+await db.exec(readFileSync("security38-hardening.sql", "utf8"));
 const as = (n) =>
   db.exec("reset role; set role authenticated; set cp.id='" + id(n) + "'");
 const rpc = async (op = "read", data = {}) =>
@@ -132,5 +133,15 @@ await assert.rejects(rpc('delete_member',{target:id(3),self:true,confirm:'000000
 await db.exec("reset role;delete from cp_private.delegates where member='"+id(3)+"'");await as(3);
 await assert.rejects(rpc('delete_self',{confirmation:'no'}),/confirm_delete/);
 assert.equal((await rpc('delete_self',{confirmation:'DELETE'})).removed,true);
+// Private helper is not client-callable; public wrappers retain access.
+await db.exec("reset role");
+assert.equal((await db.query("select has_function_privilege('authenticated','cp_private.session_status()','EXECUTE') allowed")).rows[0].allowed,false);
+assert.equal((await db.query("select has_function_privilege('anon','cp_private.session_status()','EXECUTE') allowed")).rows[0].allowed,false);
+await db.exec("update auth.users set email_confirmed_at=null where id='"+id(1)+"'");
+await as(1);await db.exec("set cp.sid='"+id(1)+"'");
+await assert.rejects(rpc(),/confirm_email/);
+assert.equal((await db.query("select public.de_access() allowed")).rows[0].allowed,false);
+await db.exec("reset role; update auth.users set email_confirmed_at=now() where id='"+id(1)+"'");
+await as(1);await rpc();
 await db.close();
 console.log("PASS");

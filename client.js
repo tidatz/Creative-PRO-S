@@ -71,6 +71,7 @@ let db,
   stream,
   timer,
   epoch = 0,
+  authEpoch = 0,
   busy = false,
   edit,
   filter = "up",
@@ -91,6 +92,7 @@ function notice(t) {
 }
 function fail(e) {
   let m = e.message || "";
+  if (m === "session_changed") return;
   if (m.includes("session_revoked"))
     return notice(
       tr("Session ended. Log in again.", "Kipindi kimeisha. Ingia tena."),
@@ -103,6 +105,7 @@ function fail(e) {
       ),
     );
   if (m.includes("need_mfa")) return;
+  if (m.includes("confirm_email")) return notice(tr("Verify your email before signing in.", "Thibitisha barua pepe yako kabla ya kuingia."));
   if (e.code?.startsWith("mfa_"))
     return notice(
       tr(
@@ -140,32 +143,53 @@ function fail(e) {
                 : "Imeshindikana. Kagua taarifa na mtandao, kisha jaribu tena.",
   );
 }
+// Discard protected UI and pending results immediately when access is lost.
+function clearSession(destination = "login") {
+  authEpoch++;
+  state = user = null;
+  setup = factor = null;
+  devices = [];
+  recovering = false;
+  paymentDraft = null;
+  draft = edit = chosen = undefined;
+  activeTransfer?.();
+  document.querySelectorAll("dialog").forEach((x) => x.close());
+  localStorage.removeItem("de:oauth");
+  screen = destination;
+  render();
+}
+async function endSession(reason) {
+  clearSession(reason === "confirm_email" ? "resend" : "login");
+  try {
+    const { error } = await db.auth.signOut({ scope: "local" });
+    if (error) throw error;
+  } catch {
+    sessionStore.removeItem("sb-" + new URL(PUBLIC_URL).hostname.split(".")[0] + "-auth-token");
+  }
+  // Sign-out is local: other TIDA devices are not signed out.
+}
 async function rpc(op = "read", data = {}) {
+  const stamp = authEpoch;
   const r = await db.rpc("cp_app", { op, data });
+  if (stamp !== authEpoch) throw Error("session_changed");
   if (r.data?.join && r.data?.returning && state?.me) {
-    state = null;
-    user = null;
-    screen = "login";
-    render();
-    db.auth.signOut({ scope: "local" }).catch(() => {});
+    await endSession();
     throw Error("removed");
   }
   if (r.error?.message.includes("need_mfa")) {
-    await factors();
+    authEpoch++;
     state = null;
+    setup = null;
+    document.querySelectorAll("dialog").forEach((x) => x.close());
     screen = "verify2";
     render();
+    await factors();
+    if (screen === "verify2") render();
     throw r.error;
   }
-  if (
-    r.error?.message.includes("account_blocked") ||
-    r.error?.message.includes("session_revoked")
-  ) {
-    state = null;
-    user = null;
-    screen = "login";
-    render();
-    db.auth.signOut({ scope: "local" }).catch(() => {});
+  if (r.error && /account_blocked|session_revoked|confirm_email/.test(r.error.message)) {
+    verifyEmail = user?.email || "";
+    await endSession(r.error.message.includes("confirm_email") ? "confirm_email" : r.error.message);
   }
   if (r.error) throw r.error;
   return r.data;
@@ -190,7 +214,7 @@ function showDialog(html) {
   return dialog;
 }
 async function google() {
-  if (screen === "register" && !$("input[name=terms]").checked)
+  if (screen === "register" && !$("input[name=terms]")?.checked)
     return notice("Soma na ukubali masharti kabla ya kujisajili.");
   const r = await fetch(PUBLIC_URL + "/auth/v1/settings", {
     headers: { apikey: PUBLIC_KEY },
@@ -235,11 +259,12 @@ async function oauth() {
     },
   });
   if (error) throw error;
+  if (!data?.url) throw Error("oauth_unavailable");
   localStorage.setItem("de:oauth", version);
   location.assign(data.url);
 }
 window.receiveCode = async (code) => {
-  if (!native || localStorage.getItem("de:oauth") !== version) return;
+  if (!native || localStorage.getItem("de:oauth") !== version || typeof code !== "string" || !code.trim()) return;
   try {
     await ensureClient();
     const { error } = await db.auth.exchangeCodeForSession(code);
@@ -293,7 +318,7 @@ function securityView() {
  <article><h3>${ic("shield-checkmark")} ${tr("Two-step verification", "Uthibitisho wa hatua mbili")}</h3>
  <p>${factor ? tr("Authenticator enabled", "Authenticator imewashwa") : tr("Use a code from your authenticator app after your password.", "Baada ya nenosiri, tumia msimbo wa app ya uthibitisho.")}</p>
  ${factor ? (ours ? btn("disable2", tr("Turn off 2FA", "Zima 2FA"), "wide soft") : "") : btn("enable2", tr("Set up 2FA", "Weka 2FA"))}
- ${native && window.DeviceGuard ? btn("guard", window.DeviceGuard.enabled() ? tr("Turn off app lock", "Zima kufuli la app") : tr("Enable Android app lock", "Washa kufuli la Android"), "wide soft") : ""}
+ ${native && window.DeviceGuard ? btn("guard", window.DeviceGuard.enabled() ? tr("Turn off app lock", "Zima kufuli la app") : tr("Use fingerprint or screen lock", "Tumia alama ya kidole au kufuli la simu"), "wide soft") : ""}
  ${btn("resetLink", tr("Email password reset link", "Tuma kiungo cha kubadili nenosiri"), "wide clear")}</article>
  <article><h3>${tr("Devices & sign-in history", "Vifaa na historia ya kuingia")}</h3>
  <small>${tr("Last 30 Digital Elites sessions · EAT", "Vipindi 30 vya karibuni · EAT")}</small>
@@ -349,13 +374,14 @@ async function checkAccess() {
   try {
     await rpc("check_access");
   } catch (e) {
-    if (e.message?.includes("need_mfa")) await init().catch(fail);
+    if (/account_blocked|session_revoked|confirm_email/.test(e.message || "")) fail(e);
+    else if (e.message?.includes("need_mfa")) await init().catch(fail);
   } finally {
     checkingAccess = false;
   }
 }
 document.addEventListener("visibilitychange", checkAccess);
-setInterval(checkAccess, 60000);
+setInterval(checkAccess, 30000);
 
 function auth() {
   if (screen === "resend")
@@ -409,6 +435,26 @@ let chosen,
   originScreen = "sessions",
   detachPlayer,
   queue = Promise.resolve();
+const playbackRates = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
+function playbackPreference(key, fallback) {
+  try { return localStorage.getItem("de:" + key) ?? fallback; }
+  catch { return fallback; }
+}
+function savePlaybackPreference(key, value) {
+  try { localStorage.setItem("de:" + key, String(value)); } catch {}
+}
+let playbackRate = Number(playbackPreference("playbackRate", "1"));
+if (!playbackRates.includes(playbackRate)) playbackRate = 1;
+let playNext = playbackPreference("playNext", "0") === "1";
+let autoStartLesson = null;
+function playerTools(next) {
+  const pipLabel = tr("Picture-in-picture", "Picha ndani ya picha");
+  return `<div class="playerTools" aria-label="${tr("Playback settings", "Mipangilio ya video")}">
+    <label>${tr("Speed", "Kasi")} <select id="playbackRate" aria-label="${tr("Playback speed", "Kasi ya video")}">${playbackRates.map(rate => `<option value="${rate}" ${rate === playbackRate ? "selected" : ""}>${rate}×</option>`).join("")}</select></label>
+    ${next ? `<label><input type="checkbox" id="playNext" ${playNext ? "checked" : ""}> ${tr("Auto next", "Somo lifuatalo moja kwa moja")}</label>` : ""}
+    <button type="button" class="soft" id="pipToggle" hidden>${pipLabel}</button>
+  </div>`;
+}
 const record = (s) => state.viewing?.[s.id] || {};
 const keyOf = (s) => (s.series ? "s:" + s.series.toLowerCase() : "id:" + s.id);
 const partsOf = (s) =>
@@ -506,6 +552,7 @@ function details() {
  <div class="learn"><div class="lessonmain">
  <div class="screenbox">${can && s.video ? '<video playsinline controls preload="metadata"></video>' : image}</div>
  <div id="mediaHint" role="status">${can && s.video && p.seconds && !p.done ? tr("Resume at ", "Endelea kuanzia ") + clockTime(p.seconds) : ""}</div>
+ ${can && s.video ? playerTools(next) : ""}
  <div class="eyebrow" translate="no">${esc(s.series || tr("Recording", "Rekodi"))}</div>
  <h1 translate="no">${esc(s.title)}</h1>
  ${name ? `<div class="tutor"><b>${esc(Array.from(name)[0])}</b><div><small>${tr("Instructor", "Mkufunzi")}</small><strong translate="no">${esc(name)}</strong></div></div>` : ""}
@@ -553,6 +600,34 @@ async function player() {
     s = currentLesson();
   if (!v || !s) return;
   const hint = $("#mediaHint");
+  const next = partsOf(s)[partsOf(s).indexOf(s) + 1];
+  const startAutomatically = autoStartLesson === s.id;
+  autoStartLesson = null;
+  const speed = $("#playbackRate"),
+    autoNext = $("#playNext"),
+    pip = $("#pipToggle");
+  v.defaultPlaybackRate = v.playbackRate = playbackRate;
+  if (speed) speed.onchange = () => {
+    const rate = Number(speed.value);
+    if (!playbackRates.includes(rate)) return;
+    playbackRate = rate;
+    v.defaultPlaybackRate = v.playbackRate = rate;
+    savePlaybackPreference("playbackRate", rate);
+  };
+  if (autoNext) autoNext.onchange = () => {
+    playNext = autoNext.checked;
+    savePlaybackPreference("playNext", playNext ? "1" : "0");
+  };
+  if (pip && document.pictureInPictureEnabled && typeof v.requestPictureInPicture === "function") {
+    pip.hidden = false;
+    pip.disabled = true;
+    pip.onclick = async () => {
+      try {
+        if (document.pictureInPictureElement === v) await document.exitPictureInPicture();
+        else await v.requestPictureInPicture();
+      } catch { notice(tr("Picture-in-picture is unavailable on this device.", "Picha ndani ya picha haipatikani kwenye kifaa hiki.")); }
+    };
+  }
   let last = -1,
     ready = false;
   const save = (finish = false) => {
@@ -595,6 +670,11 @@ async function player() {
     if (p.seconds && !p.done && p.seconds < v.duration)
       v.currentTime = p.seconds;
     ready = true;
+    v.playbackRate = playbackRate;
+    if (pip && !pip.hidden) pip.disabled = false;
+    if (startAutomatically) v.play().catch(() => {
+      if (v.isConnected) hint.textContent = tr("Next lesson ready. Press play.", "Somo lifuatalo liko tayari. Bonyeza cheza.");
+    });
   };
   v.onplay = () => (hint.textContent = "");
   v.ontimeupdate = () => {
@@ -604,6 +684,12 @@ async function player() {
   v.onseeked = () => save();
   v.onended = () => {
     save(true);
+    if (playNext && next && screen === "course" && v.isConnected) {
+      autoStartLesson = next.video ? next.id : null;
+      chosen = next.id;
+      render();
+      return;
+    }
     render();
   };
   v.onerror = problem;
@@ -654,8 +740,9 @@ const fileState = new WeakMap();
 const unitLabel = (s) =>
   s.unit === "day" ? tr("Day", "Siku") : tr("Part", "Sehemu");
 function fileBox(key, title, img = false, path = "") {
-  return `<label class="uploadField">${title}<small>${img ? "JPG · PNG · WebP · 5 MB" : "MP4 · WebM · 50 MB"}</small>
+  return `<label class="uploadField">${title}<small>${img ? "JPG · PNG · WebP · 5 MiB" : "MP4 · WebM · 50 MiB"}</small>
  <input type="file" name="${key}" accept="${img ? "image/jpeg,image/png,image/webp" : "video/mp4,video/webm"}">
+ <small class="fileStatus" aria-live="polite"></small>
  ${img ? '<img class="poster" alt="" ' + (path ? 'data-cover="' + esc(path) + '"' : "hidden") + ">" : ""}</label>`;
 }
 function partRow(i, n) {
@@ -731,8 +818,28 @@ main.addEventListener("change", (e) => {
       updateNumbers();
     }
   }
-  if (!f) return;
-  if (e.target.name === "movie") {
+  if (e.target.type !== "file") return;
+  const status = e.target.parentElement.querySelector(".fileStatus");
+  if (!f) {
+    if (status) { status.textContent = ""; status.classList.remove("invalid"); }
+    return;
+  }
+  const movie = e.target.name === "movie";
+  const valid = f.size > 0 && f.size <= (movie ? 52428800 : 5242880) &&
+    (movie ? /^video\/(mp4|webm)$/ : /^image\/(jpeg|png|webp)$/).test(f.type);
+  if (status) {
+    status.classList.toggle("invalid", !valid);
+    status.textContent = valid
+      ? `${f.name} · ${(f.size / 1048576).toFixed(1)} MiB · ${tr("Ready", "Tayari")}`
+      : movie
+        ? tr("Choose MP4 or WebM up to 50 MiB, or use a secure HTTPS link.", "Chagua MP4 au WebM hadi MiB 50, au tumia kiungo salama cha HTTPS.")
+        : tr("Choose JPG, PNG or WebP up to 5 MiB.", "Chagua JPG, PNG au WebP hadi MiB 5.");
+  }
+  if (!valid) {
+    e.target.value = "";
+    return;
+  }
+  if (movie) {
     $("[name=replay]").value = "true";
     e.target.closest("fieldset").querySelector("[name=url]").value = "";
   }
@@ -1252,8 +1359,64 @@ const badge = (x) =>
   "</span>";
 function session(s, admin = false) {
   const url = s.url && /^https:\/\//i.test(s.url) ? s.url : null;
-  return `<article data-item="session" class="course">${s.cover ? '<img class="poster" loading="lazy" alt="" data-cover="' + esc(s.cover) + '">' : cover(s.title)}${s.series ? '<p class="sequence" translate="no">' + esc(s.series) + " · " + unitLabel(s) + " " + s.part + "</p>" : ""}<small>${s.replay ? (en ? "RECORDING" : "REKODI") : Date.parse(s.starts) > Date.now() ? (en ? "UPCOMING" : "KIPINDI KIJACHO") : en ? "SESSION" : "KIPINDI"} · ${dt(s.starts)} EAT</small><h2>${esc(s.title)}</h2>${s.video ? btn("watch:" + s.id, tr("Watch video", "Tazama video")) : url ? '<a class="wide" rel="noopener noreferrer" href="' + esc(url) + '">' + ic("play-circle") + (s.replay ? "Tazama rekodi" : "Fungua kiungo cha kipindi") + "</a>" : btn("pay", "Lipia ili ufungue", "wide soft")}${admin && s.series ? btn("append:" + s.id, "+ " + (s.unit === "day" ? tr("Add day", "Ongeza siku") : tr("Add part", "Ongeza sehemu")), "wide soft") : ""}${admin ? btn("edit:" + s.id, "Hariri", "clear") + btn("remove:" + s.id, "Ondoa", "clear") : ""}</article>`;
+  return `<article data-item="session" class="course">${s.cover ? '<img class="poster" loading="lazy" alt="" data-cover="' + esc(s.cover) + '">' : cover(s.title)}${s.series ? '<p class="sequence" translate="no">' + esc(s.series) + " · " + unitLabel(s) + " " + s.part + "</p>" : ""}<small>${s.replay ? (en ? "RECORDING" : "REKODI") : Date.parse(s.starts) > Date.now() ? (en ? "UPCOMING" : "KIPINDI KIJACHO") : en ? "SESSION" : "KIPINDI"} · ${dt(s.starts)} EAT</small><h2>${esc(s.title)}</h2>${s.video ? btn("watch:" + s.id, tr("Watch video", "Tazama video")) : url ? '<a class="wide" rel="noopener noreferrer" href="' + esc(url) + '">' + ic("play-circle") + (s.replay ? "Tazama rekodi" : "Fungua kiungo cha kipindi") + "</a>" : btn("pay", "Lipia ili ufungue", "wide soft")}${!admin ? calendarLink(s) : ""}${admin && s.series ? btn("append:" + s.id, "+ " + (s.unit === "day" ? tr("Add day", "Ongeza siku") : tr("Add part", "Ongeza sehemu")), "wide soft") : ""}${admin ? '<div class="cardActions">' + btn("edit:" + s.id, "Hariri", "clear") + btn("remove:" + s.id, "Ondoa", "clear dangerAction") + "</div>" : ""}</article>`;
 }
+function countdownLabel(target) {
+  const remaining = Math.max(0, Math.ceil((target - Date.now()) / 60000));
+  if (!remaining) return tr("Starting now", "Inaanza sasa");
+  const days = Math.floor(remaining / 1440), hours = Math.floor(remaining % 1440 / 60), minutes = remaining % 60;
+  return days ? tr(`${days}d ${hours}h left`, `Siku ${days}, saa ${hours} zimebaki`)
+    : hours ? tr(`${hours}h ${minutes}m left`, `Saa ${hours}, dakika ${minutes} zimebaki`)
+    : tr(`${minutes} min left`, `Dakika ${minutes} zimebaki`);
+}
+function refreshCountdowns() {
+  for (const element of main.querySelectorAll("[data-countdown]")) {
+    const due = Number(element.dataset.countdown);
+    if (Number.isFinite(due)) element.textContent = due > Date.now()
+      ? countdownLabel(due)
+      : element.dataset.kind === "membership" ? tr("Expiry reached", "Muda umeisha") : tr("Starting now", "Inaanza sasa");
+  }
+}
+setInterval(() => { if (!document.hidden) refreshCountdowns(); }, 30000);
+function learningSummary(lessons) {
+  const completed = lessons.filter(s => record(s).done).length;
+  if (!lessons.length) return "";
+  const started = lessons.filter(s => record(s).touched && !record(s).done)
+    .sort((a,b)=>Date.parse(record(b).touched)-Date.parse(record(a).touched));
+  return '<article class="learning"><div class="line"><strong>'+tr("Your progress","Maendeleo yako")+'</strong><span>'+completed+' / '+lessons.length+'</span></div><progress aria-label="'+tr("Lessons completed","Masomo yaliyokamilika")+'" value="'+completed+'" max="'+lessons.length+'"></progress><small>'+
+    tr("Lessons completed","Masomo yaliyokamilika")+(completed ? ' · '+ (completed===lessons.length?tr("All done","Umekamilisha yote"):tr("First lesson completed ✓","Somo la kwanza limekamilika ✓")):"")+
+    '</small>'+(started.length?'<details><summary>'+tr("Recently watched","Uliyotazama karibuni")+'</summary>'+started.slice(0,5).map(s=>btn('lesson:'+s.id,esc(s.title),'wide soft')).join('')+'</details>':'')+'</article>';
+}
+function personalProfile() {
+  const info=user.user_metadata?.digital_elites || {};
+  const fields=[["bio",tr("Short bio","Maelezo mafupi"),180],["skills",tr("Skills","Ujuzi"),100],["company",tr("Company or startup","Kampuni au startup"),90],["location",tr("City","Mji"),60]];
+  const pct=25*fields.filter(([k])=>typeof info[k]==="string" && info[k].trim()).length;
+  return '<details><summary>'+tr("Professional profile","Wasifu wa kitaaluma")+' · '+pct+'%</summary><p>'+tr("Private to your shared TIDA account.","Taarifa binafsi za akaunti yako ya TIDA.")+'</p>'+form("professional",fields.map(([key,label,max])=>input(key,label,"text",info[key],"maxlength="+max)).join(""),tr("Save profile","Hifadhi wasifu"))+'</details>';
+}
+function calendarLink(s) {
+  if(s.replay || Date.parse(s.starts)<=Date.now() || !Number.isFinite(Date.parse(s.starts)))return "";
+  const stamp=ms=>new Date(ms).toISOString().replace(/[-:]/g,"").slice(0,15)+"Z";
+  const start=Date.parse(s.starts);
+  const query=new URLSearchParams({action:"TEMPLATE",text:s.title,dates:stamp(start)+"/"+stamp(start+3600000),details:"Digital Elites · https://digital-elites.vercel.app/"});
+  return '<a class="wide soft" rel="noopener noreferrer" target="_blank" href="https://calendar.google.com/calendar/render?'+esc(query.toString())+'">'+tr("Add to Google Calendar","Ongeza Google Calendar")+'</a>';
+}
+function paymentSummary(payments) {
+  const paid=payments.filter(p=>p.status==="Imethibitishwa");
+  const monthly=new Map();
+  for(const p of paid){
+    const key=new Date(Date.parse(p.reviewed||p.sent)+10800000).toISOString().slice(0,7);
+    monthly.set(key,(monthly.get(key)||0)+Number(p.amount??2000));
+  }
+  return '<details><summary>'+tr("Monthly revenue · TZS","Mapato kwa mwezi · TZS")+'</summary>'+
+    ([...monthly].sort().reverse().map(([period,value])=>'<p class="line"><span>'+period+'</span><b>'+value.toLocaleString("en-US")+'</b></p>').join("")||tr("No confirmed payments","Hakuna malipo yaliyothibitishwa"))+'</details>';
+}
+function searchMessages(){
+  const term=$("#chatFilter")?.value.trim().toLowerCase()||"";
+  const bubbles=[...main.querySelectorAll(".bubble")];
+  for(const b of bubbles)b.hidden=!b.textContent.toLowerCase().includes(term);
+  if($("#noChat"))$("#noChat").hidden=!term||bubbles.some(b=>!b.hidden);
+}
+
 function dashboard() {
   const { me, active, recipient } = state,
     sessions = state.sessions || [],
@@ -1323,7 +1486,7 @@ function dashboard() {
       return (
         `<div class="eyebrow">${en ? "Member dashboard" : "Dashibodi ya mwanachama"}</div><h1>${en ? "Welcome" : "Karibu"}, ${esc(me.name.trim().split(" ")[0])}!</h1>
         ${continueTile(old)}<div class="panels"><article class="passcard ${active ? "valid" : "due"}">` +
-        `<h3>${ic("checkmark-circle-outline")}Uanachama wako</h3><strong class="status">${active ? "Hai" : pending ? "Inasubiri" : me.expires ? "Imeisha" : "Haujaanza"}</strong><p>${until}</p>${btn("pay", pending ? tr("Check payment", "Kagua malipo") : active ? "Angalia malipo" : tr("Pay TSh 2,000", "Lipa TSh 2,000"))}</article><article class="next livecard"><h3>${ic("videocam-outline")}${next && Date.parse(next.starts) <= Date.now() ? (en ? "Live session" : "Kipindi cha moja kwa moja") : "Kipindi kijacho"}</h3><h2 translate="${next ? "no" : "yes"}">${next ? esc(next.title) : "Ratiba mpya itaonekana hapa"}</h2><p>${next ? dt(next.starts) + " EAT" : "Unaweza kutafuta rekodi za awali."}</p>${next?.url && /^https:\/\//i.test(next.url) && Date.parse(next.starts) <= Date.now() ? '<a class="wide" rel="noopener noreferrer" href="' + esc(next.url) + '">Fungua kiungo cha kipindi</a>' : btn(next ? "sessions" : "replays", next ? "Angalia ratiba" : "Tazama rekodi")}</article></div>${tile("chat", "chatbubbles-outline", "Gumzo la jamii", "Uliza swali au shiriki kazi yako")}<div class="line"><h2>Masomo ya karibuni</h2>${btn("replays", "Yote →", "clear")}</div><section class="grid">${
+        `<h3>${ic("checkmark-circle-outline")}Uanachama wako</h3><strong class="status">${active ? "Hai" : pending ? "Inasubiri" : me.expires ? "Imeisha" : "Haujaanza"}</strong><p>${until}</p>${active && !me.admin && Date.parse(me.expires) > now ? `<span class="countdown" data-kind="membership" data-countdown="${Date.parse(me.expires)}">${countdownLabel(Date.parse(me.expires))}</span>` : ""}${btn("pay", pending ? tr("Check payment", "Kagua malipo") : active ? "Angalia malipo" : tr("Pay TSh 2,000", "Lipa TSh 2,000"))}</article><article class="next livecard"><h3>${ic("videocam-outline")}${next && Date.parse(next.starts) <= Date.now() ? (en ? "Live session" : "Kipindi cha moja kwa moja") : "Kipindi kijacho"}</h3><h2 translate="${next ? "no" : "yes"}">${next ? esc(next.title) : "Ratiba mpya itaonekana hapa"}</h2><p>${next ? dt(next.starts) + " EAT" : "Unaweza kutafuta rekodi za awali."}</p>${next && Date.parse(next.starts) > now ? `<span class="countdown" data-countdown="${Date.parse(next.starts)}">${countdownLabel(Date.parse(next.starts))}</span>` : ""}${next?.url && /^https:\/\//i.test(next.url) && Date.parse(next.starts) <= Date.now() ? '<a class="wide" rel="noopener noreferrer" href="' + esc(next.url) + '">Fungua kiungo cha kipindi</a>' : btn(next ? "sessions" : "replays", next ? "Angalia ratiba" : "Tazama rekodi")}</article></div>${tile("chat", "chatbubbles-outline", "Gumzo la jamii", "Uliza swali au shiriki kazi yako")}<div class="line"><h2>Masomo ya karibuni</h2>${btn("replays", "Yote →", "clear")}</div><section class="grid">${
           library(old, 3) || "<p>Hakuna rekodi bado.</p>"
         }</section>`
       );
@@ -1407,7 +1570,7 @@ ${active && !order && !me.admin ? '<details class="renew"><summary>' + tr("Add a
       return (
         "<h1>Gumzo la jamii</h1>" +
         (active
-          ? '<section id="messages">Inatafuta ujumbe…</section>' +
+          ? '<label>'+tr("Search last 100 messages","Tafuta kati ya ujumbe 100 wa karibuni")+'<input id="chatFilter" type="text" maxlength="120"></label><small id="noChat" hidden>'+tr("No results","Hakuna matokeo")+'</small><section id="messages">Inatafuta ujumbe…</section>' +
             form(
               "send",
               '<input name="body" aria-label="Ujumbe" placeholder="Andika ujumbe…" required maxlength=1000>',
@@ -1421,7 +1584,7 @@ ${active && !order && !me.admin ? '<details class="renew"><summary>' + tr("Add a
       return securityView();
     case "me":
       return (
-        "<h1>Wasifu</h1>" +
+        "<h1>Wasifu</h1>" + learningSummary(old) + personalProfile() +
         tile(
           "security",
           "shield-checkmark",
@@ -1461,7 +1624,7 @@ ${active && !order && !me.admin ? '<details class="renew"><summary>' + tr("Add a
           '<div class="eyebrow">' +
           (en ? "Admin dashboard" : "Dashibodi ya msimamizi") +
           "</div>" +
-          stats() +
+          stats() + paymentSummary(payments) +
           '<h2 id="ledger">' +
           (en ? "Pending payments" : "Malipo yanayosubiri") +
           " (" +
@@ -1529,7 +1692,8 @@ async function messages() {
       )
       .join("") || "<article>Anzisha mazungumzo kwa kuuliza swali.</article>";
   localize(node);
-  if (bottom) scrollTo(0, document.body.scrollHeight);
+  searchMessages();
+  if (bottom && !$("#chatFilter")?.value) scrollTo(0, document.body.scrollHeight);
 }
 function search() {
   const q = main.querySelector("input[type=search]").value.trim().toLowerCase(),
@@ -1545,6 +1709,7 @@ function search() {
   $("#nothing").hidden = !items.length || items.some((x) => !x.hidden);
 }
 main.oninput = (e) => {
+  if (e.target.id === "chatFilter") return searchMessages();
   if (e.target.type === "search") search();
 };
 const languageButton = () =>
@@ -1591,6 +1756,7 @@ function render() {
     refresh();
   });
   localize(main);
+  main.querySelector("nav button.on")?.setAttribute("aria-current", "page");
   if (screen === "editor") updateNumbers();
   if (screen === "course") player();
   posters().catch(() => {});
@@ -1753,7 +1919,9 @@ async function sync(op = "read", data = {}, dest = screen) {
 }
 async function init() {
   await ensureClient();
+  const stamp = authEpoch;
   const { data, error } = await db.auth.getSession();
+  if (stamp !== authEpoch) return;
   if (error) throw error;
   user = data.session?.user;
   if (user) {
@@ -1789,7 +1957,7 @@ async function init() {
         await sync("join", { name, terms: version }, "home");
     } catch (e) {
       if (e.message?.includes("need_mfa")) return;
-      if (e.message?.includes("account_blocked")) throw e;
+      if (/account_blocked|session_revoked|confirm_email|session_changed|removed/.test(e.message || "")) throw e;
       main.innerHTML =
         "<h2>Hatukupata taarifa zako.</h2>" +
         btn("retry", "Jaribu tena") +
@@ -1805,9 +1973,20 @@ async function act(k, d, el) {
     screen = "resend";
     return render();
   }
+  if (k === "professional" && d && user && state?.me) {
+    const uid=user.id, stamp=authEpoch;
+    const digital_elites=Object.fromEntries(["bio","skills","company","location"].map(key=>[key,d[key].trim()]));
+    const result=await db.auth.updateUser({data:{digital_elites}});
+    if(result.error)throw result.error;
+    if(stamp!==authEpoch || result.data.user?.id!==uid)return;
+    user=result.data.user;
+    render();
+    return notice(tr("Profile saved","Wasifu umehifadhiwa"));
+  }
   if (k === "privacy") return privacy();
   if (k === "security") return openSecurity();
   if (k === "guard") {
+    if (window.DeviceGuard.available && !window.DeviceGuard.available()) return notice(tr("Set up fingerprint or screen lock in Android settings first.", "Weka alama ya kidole au kufuli kwenye mipangilio ya Android kwanza."));
     window.DeviceGuard.toggle();
     return;
   }
@@ -2475,14 +2654,7 @@ async function ensureClient() {
       screen = "password";
     }
     if (event === "SIGNED_OUT") {
-      factor = setup = null;
-      devices = [];
-      recovering = false;
-      document.querySelectorAll("dialog").forEach((x) => x.close());
-      paymentDraft = null;
-      state = user = null;
-      screen = "welcome";
-      render();
+      clearSession(["login", "resend"].includes(screen) ? screen : "welcome");
     }
   });
 }
@@ -2504,7 +2676,7 @@ async function boot() {
     try {
       await init();
     } catch (e) {
-      if (screen !== "verify2") screen = "login";
+      if (!["verify2", "resend"].includes(screen)) screen = "login";
       render();
       fail(e);
     }
