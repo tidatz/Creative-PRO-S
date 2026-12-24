@@ -1,4 +1,4 @@
-package tz.creativepros.community;
+package tz.digitalelites.community;
 import android.app.Activity;
 import android.os.Bundle;
 import android.webkit.*;
@@ -10,9 +10,9 @@ public class MainActivity extends Activity {
  public void onCreate(Bundle state){
   super.onCreate(state);
   web=new WebView(this);android.widget.FrameLayout root=new android.widget.FrameLayout(this);root.addView(web);
-  getWindow().setStatusBarColor(Color.WHITE);
-  getWindow().setNavigationBarColor(Color.WHITE);
-  getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
+  getWindow().setStatusBarColor(Color.rgb(5,14,23));
+  getWindow().setNavigationBarColor(Color.rgb(5,14,23));
+  getWindow().getDecorView().setSystemUiVisibility(0);
   if(android.os.Build.VERSION.SDK_INT>=35){
    root.setOnApplyWindowInsetsListener((v,insets)->{
     android.graphics.Insets p=insets.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout()|WindowInsets.Type.ime());
@@ -30,9 +30,9 @@ public class MainActivity extends Activity {
     }
     return true;}
    public WebResourceResponse shouldInterceptRequest(WebView v,WebResourceRequest req){
-    if("https".equals(req.getUrl().getScheme()) && req.getUrl().getHost()!=null && req.getUrl().getHost().endsWith(".supabase.co"))return null;
+    if("https".equals(req.getUrl().getScheme()) && ("creative-pros-tz.vercel.app".equals(req.getUrl().getHost()) || req.getUrl().getHost()!=null && req.getUrl().getHost().endsWith(".supabase.co")))return null;
     String path=req.getUrl().getLastPathSegment();
-    if("creativepros.invalid".equals(req.getUrl().getHost())&&path!=null&&path.matches("index[.]html|app[.]js|logo[.]webp|icons[.]ttf|style[.]css")){
+    if("creativepros.invalid".equals(req.getUrl().getHost())&&path!=null&&path.matches("index[.]html|app[.]js|(logo|brand|community|join|login|lessons)[.]webp|icons[.]ttf|style[.]css")){
      String type=path.endsWith("css")?"text/css":path.endsWith("html")?"text/html":path.endsWith("js")?"application/javascript":path.endsWith("ttf")?"font/ttf":"image/webp";
      try{return new WebResourceResponse(type,type.startsWith("font")||type.startsWith("image")?null:"UTF-8",getAssets().open(path));}catch(IOException ignored){}
     }
