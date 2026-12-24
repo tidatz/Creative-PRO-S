@@ -74,7 +74,9 @@ with sync_playwright() as p:
                     seen.append(op)
                     answer = [] if op=="security" else data
                 elif "/token?" in url: answer = session
-                elif url.endswith("/user"): answer = user
+                elif url.endswith("/user"):
+                    if route.request.method=="PUT": user["user_metadata"].update(route.request.post_data_json["data"])
+                    answer = user
                 elif "/object/sign/" in url and route.request.method == "POST":
                     answer = {"signedURL":"/object/sign/de-recordings/fixture.webm?token=fixture"}
                 elif "/object/sign/" in url:
@@ -94,6 +96,7 @@ with sync_playwright() as p:
             check_layout(page, (width,admin,"dashboard"))
             if admin:
                 assert page.locator(".stats article").count()==3
+                assert "8,000" in page.locator("details").filter(has_text="Monthly revenue").text_content()
                 if width in [390,960,1280] and os.environ.get("DE_SCREENSHOTS"):
                     page.screenshot(path=f"tmp/admin-{width}.png",full_page=True)
             click("home")
@@ -102,6 +105,8 @@ with sync_playwright() as p:
             if width in [390,960,1280] and not admin and os.environ.get("DE_SCREENSHOTS"):
                 page.screenshot(path=f"tmp/home-{width}.png",full_page=True)
             click("sessions")
+            page.locator('a[href^="https://calendar.google.com/"]').first.wait_for()
+            assert "example.org" not in page.locator('a[href^="https://calendar.google.com/"]').first.get_attribute("href")
             click("replays")
             page.locator(".openCourse").first.wait_for()
             assert page.locator(".openCourse").count()==3
@@ -122,6 +127,11 @@ with sync_playwright() as p:
             click("home")
             check_layout(page, (width,admin,"home-sw"))
             click("me")
+            page.locator(".learning").wait_for()
+            page.locator('details:has(form[data-op=professional]) summary').click()
+            page.fill('[name=bio]',"Kiongozi")
+            page.locator('[data-op=professional] button').click()
+            page.locator('details:has(form[data-op=professional]) summary').filter(has_text="25%").wait_for()
             click("security")
             page.locator(".security").wait_for()
             check_layout(page, (width,admin,"security-sw"))
