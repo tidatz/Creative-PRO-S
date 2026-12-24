@@ -71,6 +71,7 @@ let db,
   stream,
   timer,
   epoch = 0,
+  authEpoch = 0,
   busy = false,
   edit,
   filter = "up",
@@ -91,6 +92,7 @@ function notice(t) {
 }
 function fail(e) {
   let m = e.message || "";
+  if (m === "session_changed") return;
   if (m.includes("session_revoked"))
     return notice(
       tr("Session ended. Log in again.", "Kipindi kimeisha. Ingia tena."),
@@ -103,6 +105,7 @@ function fail(e) {
       ),
     );
   if (m.includes("need_mfa")) return;
+  if (m.includes("confirm_email")) return notice(tr("Verify your email before signing in.", "Thibitisha barua pepe yako kabla ya kuingia."));
   if (e.code?.startsWith("mfa_"))
     return notice(
       tr(
@@ -140,32 +143,53 @@ function fail(e) {
                 : "Imeshindikana. Kagua taarifa na mtandao, kisha jaribu tena.",
   );
 }
+// Discard protected UI and pending results immediately when access is lost.
+function clearSession(destination = "login") {
+  authEpoch++;
+  state = user = null;
+  setup = factor = null;
+  devices = [];
+  recovering = false;
+  paymentDraft = null;
+  draft = edit = chosen = undefined;
+  activeTransfer?.();
+  document.querySelectorAll("dialog").forEach((x) => x.close());
+  localStorage.removeItem("de:oauth");
+  screen = destination;
+  render();
+}
+async function endSession(reason) {
+  clearSession(reason === "confirm_email" ? "resend" : "login");
+  try {
+    const { error } = await db.auth.signOut({ scope: "local" });
+    if (error) throw error;
+  } catch {
+    sessionStore.removeItem("sb-" + new URL(PUBLIC_URL).hostname.split(".")[0] + "-auth-token");
+  }
+  // Sign-out is local: other TIDA devices are not signed out.
+}
 async function rpc(op = "read", data = {}) {
+  const stamp = authEpoch;
   const r = await db.rpc("cp_app", { op, data });
+  if (stamp !== authEpoch) throw Error("session_changed");
   if (r.data?.join && r.data?.returning && state?.me) {
-    state = null;
-    user = null;
-    screen = "login";
-    render();
-    db.auth.signOut({ scope: "local" }).catch(() => {});
+    await endSession();
     throw Error("removed");
   }
   if (r.error?.message.includes("need_mfa")) {
-    await factors();
+    authEpoch++;
     state = null;
+    setup = null;
+    document.querySelectorAll("dialog").forEach((x) => x.close());
     screen = "verify2";
     render();
+    await factors();
+    if (screen === "verify2") render();
     throw r.error;
   }
-  if (
-    r.error?.message.includes("account_blocked") ||
-    r.error?.message.includes("session_revoked")
-  ) {
-    state = null;
-    user = null;
-    screen = "login";
-    render();
-    db.auth.signOut({ scope: "local" }).catch(() => {});
+  if (r.error && /account_blocked|session_revoked|confirm_email/.test(r.error.message)) {
+    verifyEmail = user?.email || "";
+    await endSession(r.error.message.includes("confirm_email") ? "confirm_email" : r.error.message);
   }
   if (r.error) throw r.error;
   return r.data;
@@ -190,7 +214,7 @@ function showDialog(html) {
   return dialog;
 }
 async function google() {
-  if (screen === "register" && !$("input[name=terms]").checked)
+  if (screen === "register" && !$("input[name=terms]")?.checked)
     return notice("Soma na ukubali masharti kabla ya kujisajili.");
   const r = await fetch(PUBLIC_URL + "/auth/v1/settings", {
     headers: { apikey: PUBLIC_KEY },
@@ -235,11 +259,12 @@ async function oauth() {
     },
   });
   if (error) throw error;
+  if (!data?.url) throw Error("oauth_unavailable");
   localStorage.setItem("de:oauth", version);
   location.assign(data.url);
 }
 window.receiveCode = async (code) => {
-  if (!native || localStorage.getItem("de:oauth") !== version) return;
+  if (!native || localStorage.getItem("de:oauth") !== version || typeof code !== "string" || !code.trim()) return;
   try {
     await ensureClient();
     const { error } = await db.auth.exchangeCodeForSession(code);
@@ -349,13 +374,14 @@ async function checkAccess() {
   try {
     await rpc("check_access");
   } catch (e) {
-    if (e.message?.includes("need_mfa")) await init().catch(fail);
+    if (/account_blocked|session_revoked|confirm_email/.test(e.message || "")) fail(e);
+    else if (e.message?.includes("need_mfa")) await init().catch(fail);
   } finally {
     checkingAccess = false;
   }
 }
 document.addEventListener("visibilitychange", checkAccess);
-setInterval(checkAccess, 60000);
+setInterval(checkAccess, 30000);
 
 function auth() {
   if (screen === "resend")
@@ -1252,7 +1278,7 @@ const badge = (x) =>
   "</span>";
 function session(s, admin = false) {
   const url = s.url && /^https:\/\//i.test(s.url) ? s.url : null;
-  return `<article data-item="session" class="course">${s.cover ? '<img class="poster" loading="lazy" alt="" data-cover="' + esc(s.cover) + '">' : cover(s.title)}${s.series ? '<p class="sequence" translate="no">' + esc(s.series) + " · " + unitLabel(s) + " " + s.part + "</p>" : ""}<small>${s.replay ? (en ? "RECORDING" : "REKODI") : Date.parse(s.starts) > Date.now() ? (en ? "UPCOMING" : "KIPINDI KIJACHO") : en ? "SESSION" : "KIPINDI"} · ${dt(s.starts)} EAT</small><h2>${esc(s.title)}</h2>${s.video ? btn("watch:" + s.id, tr("Watch video", "Tazama video")) : url ? '<a class="wide" rel="noopener noreferrer" href="' + esc(url) + '">' + ic("play-circle") + (s.replay ? "Tazama rekodi" : "Fungua kiungo cha kipindi") + "</a>" : btn("pay", "Lipia ili ufungue", "wide soft")}${admin && s.series ? btn("append:" + s.id, "+ " + (s.unit === "day" ? tr("Add day", "Ongeza siku") : tr("Add part", "Ongeza sehemu")), "wide soft") : ""}${admin ? btn("edit:" + s.id, "Hariri", "clear") + btn("remove:" + s.id, "Ondoa", "clear") : ""}</article>`;
+  return `<article data-item="session" class="course">${s.cover ? '<img class="poster" loading="lazy" alt="" data-cover="' + esc(s.cover) + '">' : cover(s.title)}${s.series ? '<p class="sequence" translate="no">' + esc(s.series) + " · " + unitLabel(s) + " " + s.part + "</p>" : ""}<small>${s.replay ? (en ? "RECORDING" : "REKODI") : Date.parse(s.starts) > Date.now() ? (en ? "UPCOMING" : "KIPINDI KIJACHO") : en ? "SESSION" : "KIPINDI"} · ${dt(s.starts)} EAT</small><h2>${esc(s.title)}</h2>${s.video ? btn("watch:" + s.id, tr("Watch video", "Tazama video")) : url ? '<a class="wide" rel="noopener noreferrer" href="' + esc(url) + '">' + ic("play-circle") + (s.replay ? "Tazama rekodi" : "Fungua kiungo cha kipindi") + "</a>" : btn("pay", "Lipia ili ufungue", "wide soft")}${admin && s.series ? btn("append:" + s.id, "+ " + (s.unit === "day" ? tr("Add day", "Ongeza siku") : tr("Add part", "Ongeza sehemu")), "wide soft") : ""}${admin ? '<div class="cardActions">' + btn("edit:" + s.id, "Hariri", "clear") + btn("remove:" + s.id, "Ondoa", "clear dangerAction") + "</div>" : ""}</article>`;
 }
 function dashboard() {
   const { me, active, recipient } = state,
@@ -1591,6 +1617,7 @@ function render() {
     refresh();
   });
   localize(main);
+  main.querySelector("nav button.on")?.setAttribute("aria-current", "page");
   if (screen === "editor") updateNumbers();
   if (screen === "course") player();
   posters().catch(() => {});
@@ -1753,7 +1780,9 @@ async function sync(op = "read", data = {}, dest = screen) {
 }
 async function init() {
   await ensureClient();
+  const stamp = authEpoch;
   const { data, error } = await db.auth.getSession();
+  if (stamp !== authEpoch) return;
   if (error) throw error;
   user = data.session?.user;
   if (user) {
@@ -1789,7 +1818,7 @@ async function init() {
         await sync("join", { name, terms: version }, "home");
     } catch (e) {
       if (e.message?.includes("need_mfa")) return;
-      if (e.message?.includes("account_blocked")) throw e;
+      if (/account_blocked|session_revoked|confirm_email|session_changed|removed/.test(e.message || "")) throw e;
       main.innerHTML =
         "<h2>Hatukupata taarifa zako.</h2>" +
         btn("retry", "Jaribu tena") +
@@ -2475,14 +2504,7 @@ async function ensureClient() {
       screen = "password";
     }
     if (event === "SIGNED_OUT") {
-      factor = setup = null;
-      devices = [];
-      recovering = false;
-      document.querySelectorAll("dialog").forEach((x) => x.close());
-      paymentDraft = null;
-      state = user = null;
-      screen = "welcome";
-      render();
+      clearSession(["login", "resend"].includes(screen) ? screen : "welcome");
     }
   });
 }
@@ -2504,7 +2526,7 @@ async function boot() {
     try {
       await init();
     } catch (e) {
-      if (screen !== "verify2") screen = "login";
+      if (!["verify2", "resend"].includes(screen)) screen = "login";
       render();
       fail(e);
     }
