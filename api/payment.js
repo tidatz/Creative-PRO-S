@@ -31,8 +31,12 @@ async function verify(reference, who) {
   const { data } = await call(payment + "/" + reference, {
     headers: headers(),
   });
+  if (data.reference !== reference) throw Error();
+  if (["expired", "failed"].includes(data.status))
+    return (await gateway("settle", { reference, result: data.status })).status;
+  if (data.status === "pending") return p.status;
   if (
-    data.reference !== reference ||
+    data.status !== "completed" ||
     data.amount?.value !== 2000 ||
     data.amount?.currency !== "TZS" ||
     data.payment_type !== "mobile"
@@ -132,7 +136,10 @@ module.exports = async function handler(req, res) {
           phone_number: phone,
           customer: { firstname: first, lastname: last, email: user.email },
           metadata: { order_id: p.request_id },
-          webhook_url: env.CP_SITE + "/api/payment?hook=1",
+          webhook_url:
+            (env.CP_SITE === "https://creative-pros-tz.vercel.app"
+              ? "https://digital-elites.vercel.app"
+              : env.CP_SITE) + "/api/payment?hook=1",
         }),
       });
     } catch (e) {

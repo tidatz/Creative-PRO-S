@@ -12,7 +12,8 @@ for (const name of [
 ])
   process.env[name] = "fixture";
 const reference = "tx_example";
-let value = 2000,
+let outcome = "completed",
+  value = 2000,
   settled = 0;
 global.fetch = async (url, opts) => {
   let reply;
@@ -22,7 +23,7 @@ global.fetch = async (url, opts) => {
       email_confirmed_at: "today",
       email: "test@example.com",
     };
-  else if(url.endsWith("/de_access"))reply=true;
+  else if (url.endsWith("/de_access")) reply = true;
   else if (url.endsWith("/cp_gateway")) {
     const { action } = JSON.parse(opts.body);
     if (action === "settle") settled++;
@@ -34,9 +35,10 @@ global.fetch = async (url, opts) => {
     reply = {
       data: {
         reference,
-        amount: { currency: "TZS", value },
+        amount:
+          outcome === "completed" ? { currency: "TZS", value } : undefined,
         payment_type: "mobile",
-        status: "completed",
+        status: outcome,
       },
     };
   return Response.json(reply);
@@ -91,6 +93,22 @@ async function test() {
   value = 2000;
   assert.equal(await hook(sig), 200);
   assert.equal(settled, 1);
+  for (outcome of ["pending", "failed", "expired"]) {
+    const before = settled;
+    assert.equal(
+      await handler(
+        {
+          method: "POST",
+          query: {},
+          headers: { authorization: "Bearer test" },
+          body: { ref: reference },
+        },
+        res,
+      ),
+      200,
+    );
+    assert.equal(settled, before + Number(outcome !== "pending"));
+  }
   console.log("Snippe mock PASS");
 }
 test();

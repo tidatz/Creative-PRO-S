@@ -228,7 +228,9 @@ async function oauth() {
     options: {
       redirectTo: native
         ? "tz.digitalelites.community://auth/callback"
-        : SITE + "/",
+        : (location.origin === "https://digital-elites.vercel.app"
+            ? location.origin
+            : SITE) + "/",
       skipBrowserRedirect: true,
     },
   });
@@ -1234,9 +1236,12 @@ function stats() {
     btn("members", ic("people-outline") + "Wanachama", "soft") +
     btn("ledger", ic("wallet") + "Malipo", "soft") +
     btn("new", "+ " + (en ? "Session" : "Kipindi")) +
-    "</div><article><h3>Malipo yaliyothibitishwa</h3>" +
-    trend(counts) +
-    "</article>"
+    "</div>" +
+    (counts.some((x) => x[1])
+      ? "<article><h3>Malipo yaliyothibitishwa</h3>" +
+        trend(counts) +
+        "</article>"
+      : "")
   );
 }
 const badge = (x) =>
@@ -1317,8 +1322,8 @@ function dashboard() {
     case "home":
       return (
         `<div class="eyebrow">${en ? "Member dashboard" : "Dashibodi ya mwanachama"}</div><h1>${en ? "Welcome" : "Karibu"}, ${esc(me.name.trim().split(" ")[0])}!</h1>
-        ${continueTile(old)}<div class="panels"><article class="passcard">` +
-        `<h3>${ic("checkmark-circle-outline")}Uanachama wako</h3><strong class="status">${active ? "Hai" : pending ? "Inasubiri" : me.expires ? "Imeisha" : "Haujaanza"}</strong><p>${until}</p>${btn("pay", active ? "Angalia malipo" : access)}</article><article class="next livecard"><h3>${ic("videocam-outline")}${next && Date.parse(next.starts) <= Date.now() ? (en ? "Live session" : "Kipindi cha moja kwa moja") : "Kipindi kijacho"}</h3><h2 translate="${next ? "no" : "yes"}">${next ? esc(next.title) : "Ratiba mpya itaonekana hapa"}</h2><p>${next ? dt(next.starts) + " EAT" : "Unaweza kutafuta rekodi za awali."}</p>${next?.url && /^https:\/\//i.test(next.url) && Date.parse(next.starts) <= Date.now() ? '<a class="wide" rel="noopener noreferrer" href="' + esc(next.url) + '">Fungua kiungo cha kipindi</a>' : btn(next ? "sessions" : "replays", next ? "Angalia ratiba" : "Tazama rekodi")}</article></div>${tile("chat", "chatbubbles-outline", "Gumzo la jamii", "Uliza swali au shiriki kazi yako")}<div class="line"><h2>Masomo ya karibuni</h2>${btn("replays", "Yote →", "clear")}</div><section class="grid">${
+        ${continueTile(old)}<div class="panels"><article class="passcard ${active ? "valid" : "due"}">` +
+        `<h3>${ic("checkmark-circle-outline")}Uanachama wako</h3><strong class="status">${active ? "Hai" : pending ? "Inasubiri" : me.expires ? "Imeisha" : "Haujaanza"}</strong><p>${until}</p>${btn("pay", pending ? tr("Check payment", "Kagua malipo") : active ? "Angalia malipo" : tr("Pay TSh 2,000", "Lipa TSh 2,000"))}</article><article class="next livecard"><h3>${ic("videocam-outline")}${next && Date.parse(next.starts) <= Date.now() ? (en ? "Live session" : "Kipindi cha moja kwa moja") : "Kipindi kijacho"}</h3><h2 translate="${next ? "no" : "yes"}">${next ? esc(next.title) : "Ratiba mpya itaonekana hapa"}</h2><p>${next ? dt(next.starts) + " EAT" : "Unaweza kutafuta rekodi za awali."}</p>${next?.url && /^https:\/\//i.test(next.url) && Date.parse(next.starts) <= Date.now() ? '<a class="wide" rel="noopener noreferrer" href="' + esc(next.url) + '">Fungua kiungo cha kipindi</a>' : btn(next ? "sessions" : "replays", next ? "Angalia ratiba" : "Tazama rekodi")}</article></div>${tile("chat", "chatbubbles-outline", "Gumzo la jamii", "Uliza swali au shiriki kazi yako")}<div class="line"><h2>Masomo ya karibuni</h2>${btn("replays", "Yote →", "clear")}</div><section class="grid">${
           library(old, 3) || "<p>Hakuna rekodi bado.</p>"
         }</section>`
       );
@@ -1344,28 +1349,59 @@ function dashboard() {
     case "pay": {
       const order = mine.find((p) => p.status === "Inasubiri");
       return (
-        '<h1>Lipia uanachama</h1><div class="panels"><div><article class="hero"><small>' +
-        access +
-        "</small><h1>TSh 2,000 / mwezi</h1><p>" +
-        until +
-        "</p></article>" +
+        '<h1>Lipia uanachama</h1><div class="panels"><div><article class="price"><strong>TSh 2,000 / mwezi</strong><small>' +
+        tr("No automatic renewal", "Hakuna makato ya moja kwa moja") +
+        "</small></article>" +
         (me.admin
           ? "Una ruhusa za msimamizi."
           : order?.ref
-            ? "<article>Thibitisha kwenye simu. Kama umeshalipa, usilipe tena.</article>" +
-              btn("check", "Angalia malipo")
+            ? '<article class="retry"><h3>' +
+              tr("Waiting for your network", "Tunasubiri jibu la mtandao") +
+              "</h3><p>" +
+              tr(
+                "Enter your PIN only on your phone’s payment prompt. Missed it? Check below. You can retry once the request expires or fails. If debited, do not pay again.",
+                "Weka PIN kwenye ombi la mtandao wako pekee. Ombi limepita? Kagua hapa chini. Unaweza kulipa tena ombi likiisha au kukataliwa. Ukikatwa pesa, usilipe tena.",
+              ) +
+              "</p>" +
+              btn("check", tr("Check payment status", "Kagua hali ya malipo")) +
+              "</article>"
             : !enabled
               ? checking
                 ? "<article>Inakagua huduma ya malipo…</article>"
-                : "<article>Malipo bado hayajafunguliwa. Tafadhali usitume pesa.</article>"
-              : form(
+                : "<article>" +
+                  tr(
+                    "Cannot connect to payments.",
+                    "Imeshindikana kuunganisha huduma ya malipo.",
+                  ) +
+                  btn("service", tr("Try again", "Jaribu tena")) +
+                  "</article>"
+              : (!order && mine[0]?.status === "Imekataliwa"
+                  ? '<p class="retry">' +
+                    tr(
+                      "Last payment incomplete. If no money was deducted, you can try again.",
+                      "Malipo ya mwisho hayakukamilika. Kama hukukatwa pesa, unaweza kujaribu tena.",
+                    ) +
+                    "</p>"
+                  : "") +
+                form(
                   "charge",
-                  '<h3>Lipa kwa simu</h3><div class="networks"><b>M-Pesa</b><b>Airtel Money</b><b>Mixx by Yas</b><b>HaloPesa</b></div><p>Tutatumia jina, barua pepe na namba yako kuomba malipo kupitia Snippe. Weka PIN kwenye ujumbe wa mtandao wako pekee.</p>' +
+                  '<h3>Lipa kwa simu</h3><div class="names">' +
                     input("first", "Jina la kwanza") +
                     input("last", "Jina la mwisho") +
+                    "</div>" +
                     input("phone", "Namba ya simu · 07 au 06", "tel") +
-                    "<p>Mwezi mmoja utaongezwa baada ya malipo. Hakuna makato ya moja kwa moja.</p>",
-                  order ? "Endelea na ombi" : "Lipa TSh 2,000",
+                    "<p>" +
+                    tr(
+                      "Snippe uses your name, email and mobile number for payment. Enter your PIN only in your network’s prompt.",
+                      "Snippe hutumia jina, barua pepe na namba yako kwa malipo. Weka PIN kwenye ombi la mtandao wako pekee.",
+                    ) +
+                    "</p>",
+                  order
+                    ? "Endelea na ombi"
+                    : mine[0]?.status === "Imekataliwa"
+                      ? tr("Retry payment · TSh 2,000", "Lipa tena · TSh 2,000")
+                      : "Lipa TSh 2,000",
+                  "checkout",
                 )) +
         "</div><div><h2>Historia ya malipo</h2>" +
         (mine.map(list).join("") || "Hujalipa bado.") +
@@ -1435,8 +1471,11 @@ function dashboard() {
           (en ? "Pending payments" : "Malipo yanayosubiri") +
           " (" +
           waiting.length +
-          ")</h2><p>Snippe ikithibitisha malipo, muda utaongezeka moja kwa moja.</p>" +
-          (waiting.map(list).join("") || "Hakuna ombi jipya.") +
+          ")</h2>" +
+          (waiting.map(list).join("") ||
+            '<p class="clearledger">✓ ' +
+              tr("No pending payments", "Hakuna malipo yanayosubiri") +
+              "</p>") +
           "<details id=history><summary>Historia ya maombi</summary>" +
           payments
             .filter((p) => p.status !== "Inasubiri")
@@ -1598,7 +1637,10 @@ function draw() {
     scrollTo(0, 0);
     return;
   }
-  if (screen === "pay") checkService();
+  if (screen === "pay") {
+    checkService();
+    setTimeout(reconcile, 500);
+  }
 
   main.dataset.filter = "";
   stop();
@@ -1996,6 +2038,11 @@ async function act(k, d, el) {
     return;
   }
   if (!user) return;
+  if (k === "service") {
+    checked = 0;
+    await checkService();
+    return;
+  }
   if (k === "refresh") return sync();
   if (k === "join") return sync(k, d, "home");
   if (!state?.me) return;
@@ -2021,6 +2068,7 @@ async function act(k, d, el) {
     }
     const session = (await db.auth.getSession()).data.session;
     const res = await fetch(endpoint, {
+      signal: AbortSignal.timeout(30000),
       method: "POST",
       headers: {
         Authorization: "Bearer " + session.access_token,
@@ -2032,9 +2080,13 @@ async function act(k, d, el) {
     notice(
       !res.ok
         ? "Hatukuweza kuthibitisha. Kagua historia kabla ya kurudia."
-        : state.payments?.[0]?.status === "Imethibitishwa"
+        : state?.payments?.find(
+              (x) => x.member === user?.id && (!ref || ref === x.ref),
+            )?.status === "Imethibitishwa"
           ? "Malipo yamethibitishwa."
-          : state.payments?.[0]?.status === "Imekataliwa"
+          : state?.payments?.find(
+                (x) => x.member === user?.id && (!ref || ref === x.ref),
+              )?.status === "Imekataliwa"
             ? "Malipo hayajakamilika."
             : "Angalia ombi kwenye simu yako.",
     );
@@ -2248,27 +2300,62 @@ setInterval(() => {
     } else messages();
   }
 }, 15000);
-setInterval(async () => {
-  if (document.hidden || busy || screen !== "pay" || !user || !enabled) return;
+let verifying = false,
+  lastPoll = 0;
+async function reconcile() {
+  if (
+    document.hidden ||
+    busy ||
+    verifying ||
+    screen !== "pay" ||
+    !user ||
+    Date.now() - lastPoll < 14000
+  )
+    return;
   const p = state?.payments?.find(
     (x) => x.member === user.id && x.status === "Inasubiri",
   );
   if (!p?.ref) return;
   const stamp = epoch;
+  verifying = true;
+  lastPoll = Date.now();
+  try {
+    const session = (await db.auth.getSession()).data.session;
+    if (!session || session.user.id !== p.member) return;
+    const res = await fetch(endpoint, {
+      method: "POST",
+      signal: AbortSignal.timeout(25000),
+      headers: {
+        Authorization: "Bearer " + session.access_token,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ ref: p.ref }),
+    });
+    if (res.ok && (await res.json()).status === "Inasubiri") return;
+  } catch {
+  } finally {
+    verifying = false;
+  }
+  if (stamp !== epoch || busy || screen !== "pay") return;
   try {
     const current = await rpc();
     if (
-      epoch === stamp &&
+      stamp === epoch &&
       !busy &&
-      current.payments?.find((x) => x.id === p.id)?.status !== "Inasubiri"
+      screen === "pay" &&
+      current.payments?.some((x) => x.ref === p.ref && x.status !== "Inasubiri")
     ) {
       state = current;
       render();
       notice("Hali ya malipo imesasishwa.");
     }
   } catch {}
-}, 12000);
-const endpoint = SITE + "/api/payment";
+}
+setInterval(reconcile, 15000);
+document.addEventListener("visibilitychange", reconcile);
+const endpoint = native
+  ? "https://digital-elites.vercel.app/api/payment"
+  : "/api/payment";
 let enabled = false;
 let checking = false,
   checked = 0;
@@ -2276,8 +2363,8 @@ async function checkService() {
   if (checking || Date.now() - checked < 30000) return;
   checking = true;
   try {
-    const r = await fetch(endpoint);
-    enabled = r.ok;
+    const r = await fetch(endpoint, { signal: AbortSignal.timeout(10000) });
+    enabled = r.ok && (await r.json()).status === "ready";
   } catch {
     enabled = false;
   } finally {

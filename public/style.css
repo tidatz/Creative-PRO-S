@@ -2005,3 +2005,69 @@ dialog button:disabled {
   padding: 6px;
   min-height: 38px;
 }
+.inside .retry,
+.inside .clearledger {
+  background: #251d16;
+  border: 1px solid #71441f;
+  border-radius: 16px;
+  color: #ffcd97;
+  padding: 14px 16px;
+  line-height: 1.45;
+}
+.inside .clearledger {
+  background: #102922;
+  color: #8ce2ba;
+  border-color: #255043;
+}
+.inside .panels article.passcard.due .status {
+  color: #ffc16f;
+  background: #392313;
+}
+.inside .passcard,
+.inside .livecard {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+.inside .panels :is(.passcard, .livecard) .wide {
+  margin-top: auto;
+  width: 100%;
+}
+.inside .stats article {
+  background: linear-gradient(125deg, #24211f, #161616);
+  border-color: #38332e;
+}
+.inside #history {
+  margin: 16px 0 26px;
+}
+.inside article p {
+  overflow-wrap: anywhere;
+}
+.inside .price {
+  display: flex;
+  gap: 6px;
+  flex-direction: column;
+  background: linear-gradient(110deg, #372414, #231b14);
+  border-color: #604026;
+}
+.price strong {
+  color: #ffc26b;
+  font-size: 21px;
+}
+.checkout .names {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.checkout label,
+.checkout input {
+  min-width: 0;
+}
+.inside .checkout p {
+  font-size: 14px;
+  line-height: 1.45;
+  margin: 12px 0;
+}
+.inside .checkout h3 {
+  margin: 0 0 12px;
+}

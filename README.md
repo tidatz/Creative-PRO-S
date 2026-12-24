@@ -1,10 +1,10 @@
 # Digital Elites by Creative PRO’S
 
-Toleo 3.8 la Android na kivinjari. Uanachama ni TSh 2,000 kwa mwezi wa kalenda. Kila malipo huanzishwa na mwanachama. Hakuna makato ya moja kwa moja.
+Toleo 3.8.1 la Android na kivinjari. Uanachama ni TSh 2,000 kwa mwezi wa kalenda. Kila malipo huanzishwa na mwanachama. Hakuna makato ya moja kwa moja.
 
 ## Kuanza kwenye Android
 
-Pakua DigitalElites-3.8.apk kutoka kwenye ujumbe wa mradi. Toleo hili linaweza kusasisha Digital Elites 3.0. Creative PRO’S 2.0 ina kitambulisho kingine. Ingia kwa akaunti yako iliyothibitishwa. Wasifu una njia ya kubadili jina na kutoka. Taarifa za malipo na ratiba zinapatikana kwa kugusa kengele ukiwa ndani ya app.
+Pakua DigitalElites-3.8.1.apk kutoka kwenye ujumbe wa mradi. Toleo hili linaweza kusasisha Digital Elites 3.0. Creative PRO’S 2.0 ina kitambulisho kingine. Ingia kwa akaunti yako iliyothibitishwa. Wasifu una njia ya kubadili jina na kutoka. Taarifa za malipo na ratiba zinapatikana kwa kugusa kengele ukiwa ndani ya app.
 
 ## Muundo wa mradi
 
@@ -69,3 +69,6 @@ The member name opens the management dialog. Demote delegated admins before bloc
 For an existing 3.7 database run security.sql once before deploying this build. New installations use schema.sql. Update old clients before enabling 2FA. Profile > Account security lists the last 30 Digital Elites sign-ins recorded from this version. Disconnect revokes access to Digital Elites for that Supabase session. An online foreground client checks every minute and when visible again. Already issued media URLs remain valid until they expire. Authenticator enrolment and password resets affect the shared Supabase identity. Keep a secure authenticator backup. Google sign-in requires the provider configuration described above. Android 11+ supports optional local app lock with strong biometrics or device credentials, independent of account authentication.
 Self-deletion requires a non-admin membership, a login within ten minutes, no pending payment and DELETE confirmation. Payment and audit history remains. Session-only email login uses sessionStorage. Do not assume closing a tab destroys a browser session if the browser restores tabs.
 Test with npm test, node payment.test.cjs and, after build, a local Playwright Chromium via DE_CHROMIUM in tests/security_ui.py. UI tests use mocked accounts.
+ 
+## 3.8.1
+Android na web hutumia digital-elites.vercel.app kwa malipo. Ombi linalosubiri linakaguliwa bila kuanzisha malipo mapya. Ongeza https://digital-elites.vercel.app/ na tz.digitalelites.community://auth/callback kwenye Supabase Redirect URLs.

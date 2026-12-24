@@ -114,7 +114,7 @@ public class MainActivity extends Activity {
     }
     return true;}
    public WebResourceResponse shouldInterceptRequest(WebView v,WebResourceRequest req){
-    if("https".equals(req.getUrl().getScheme()) && ("creative-pros-tz.vercel.app".equals(req.getUrl().getHost()) || req.getUrl().getHost()!=null && req.getUrl().getHost().endsWith(".supabase.co")))return null;
+    if("https".equals(req.getUrl().getScheme()) && ("digital-elites.vercel.app".equals(req.getUrl().getHost()) || "creative-pros-tz.vercel.app".equals(req.getUrl().getHost()) || req.getUrl().getHost()!=null && req.getUrl().getHost().endsWith(".supabase.co")))return null;
     String path=req.getUrl().getLastPathSegment();
     if("creativepros.invalid".equals(req.getUrl().getHost())&&path!=null&&path.matches("index[.]html|app[.]js|sdk[.]js|uploader[.]js|(logo|brand|p3184291|p3184298|p5905709|community|join|login|lessons)[.]webp|icons[.]ttf|style[.]css")){
      String type=path.endsWith("css")?"text/css":path.endsWith("html")?"text/html":path.endsWith("js")?"application/javascript":path.endsWith("ttf")?"font/ttf":"image/webp";
