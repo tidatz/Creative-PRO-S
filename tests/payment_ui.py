@@ -19,7 +19,7 @@ with sync_playwright() as p:
    if '/rpc/' in url:
     op=r.request.post_data_json['op'];seen.append(op)
     if op in ('security','disconnect'):data=[dict(sid=str(i),device='Android',started='2026-12-22T12:30Z',seen='2026-12-24T02:10Z',here=i==0,valid=not i or op=='security') for i in range(2)]
-    else:data=dict(me=dict(name='Asha',admin=admin),sessions=[],members=[dict(name='Asha',id='u')],payments=[order],active=admin)
+    else:data=dict(me=dict(name='Asha Said',admin=admin),sessions=[],members=[dict(name='Asha',id='u')],payments=[order],active=admin or order['status']=='Imethibitishwa')
    elif url.endswith('/user'):data=u
    elif url.endswith('/factors'):data=dict(id='fa',type='totp',totp=dict(qr_code='data:image/svg+xml,%3Csvg%3E%3C/svg%3E',secret='EXAMPLE'))
    elif url.endswith('/challenge'):data=dict(id='test')
@@ -40,14 +40,14 @@ with sync_playwright() as p:
   def service(r):
    if r.request.method=='POST':
     posted.append(r.request.post_data_json)
-    order['status']='Imekataliwa'
+    order['status']='Imekataliwa' if 'ref' in posted[-1] else 'Imethibitishwa'
    r.fulfill(json=dict(status=order['status'] if posted else 'ready'),headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'authorization,content-type'})
   t.route('https://digital-elites.vercel.app/api/payment',service)
   login()
   t.locator('.stats' if admin else '.passcard').first.wait_for()
   def snap(name):
    assert t.evaluate('document.documentElement.scrollWidth<=innerWidth'),name
-   if w==390:t.screenshot(path=name+'381.png')
+   if w==390:t.screenshot(path=name+'382.png')
   snap('admin' if admin else 'member')
   if not admin:
    click('pay')
@@ -56,6 +56,11 @@ with sync_playwright() as p:
    assert posted==[dict(ref='fixture123')],posted
    assert 'Retry payment' in t.inner_text('body')
    snap('pay')
+   t.fill('[name=phone]','123');t.locator('.checkout button').click()
+   assert t.locator('.payError').is_visible() and len(posted)==1
+   t.fill('[name=phone]','+255 712 345 678');t.locator('.checkout button').click()
+   t.locator('.paid').wait_for()
+   assert posted[-1]==dict(first='Asha',last='Said',phone='255712345678') and len(posted)==2
   assert not errors,errors
   print('PASS',w,admin,flush=True)
   t.close()

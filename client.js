@@ -1347,66 +1347,61 @@ function dashboard() {
         "</section>"
       );
     case "pay": {
-      const order = mine.find((p) => p.status === "Inasubiri");
-      return (
-        '<h1>Lipia uanachama</h1><div class="panels"><div><article class="price"><strong>TSh 2,000 / mwezi</strong><small>' +
-        tr("No automatic renewal", "Hakuna makato ya moja kwa moja") +
-        "</small></article>" +
-        (me.admin
-          ? "Una ruhusa za msimamizi."
-          : order?.ref
-            ? '<article class="retry"><h3>' +
-              tr("Waiting for your network", "Tunasubiri jibu la mtandao") +
-              "</h3><p>" +
-              tr(
-                "Enter your PIN only on your phone’s payment prompt. Missed it? Check below. You can retry once the request expires or fails. If debited, do not pay again.",
-                "Weka PIN kwenye ombi la mtandao wako pekee. Ombi limepita? Kagua hapa chini. Unaweza kulipa tena ombi likiisha au kukataliwa. Ukikatwa pesa, usilipe tena.",
-              ) +
-              "</p>" +
-              btn("check", tr("Check payment status", "Kagua hali ya malipo")) +
-              "</article>"
-            : !enabled
-              ? checking
-                ? "<article>Inakagua huduma ya malipo…</article>"
-                : "<article>" +
+      const order = mine.find((x) => x.status === "Inasubiri"),
+        failed = mine[0]?.status === "Imekataliwa",
+        draftPay = paymentDraft?.uid === user.id ? paymentDraft : null;
+      const payer = draftPay?.payer || me.name.trim(),
+        complete = payer.split(/\s+/).length > 1;
+      const title = tr("Mobile money", "Lipa kwa simu");
+      const checkout = form(
+        "charge",
+        `
+<h3>${ic("wallet")}${title}</h3>
+<label>${tr("Mobile number", "Namba ya simu")}<input name="phone" type="tel" inputmode="tel" autocomplete="tel" required placeholder="0712 345 678" maxlength="23" value="${esc(draftPay?.phone || "")}"></label>
+<details class="who" ${complete ? "" : "open"}><summary>${tr("Payer", "Mlipaji")} · <b translate="no">${esc(payer)}</b> <span>${tr("Edit", "Badili")}</span></summary>
+${input("payer", tr("First and last name", "Jina la kwanza na la mwisho"), "text", payer, 'maxlength="119" autocomplete="name"')}</details>
+<p class="payError" role="alert" hidden></p>
+<small>${tr("Snippe receives your name, email and number. Enter your PIN only in the mobile money prompt.", "Snippe hupokea jina, barua pepe na namba yako. Weka PIN kwenye ombi la mtandao wako pekee.")}</small>`,
+        order
+          ? tr("Resume request", "Endelea na ombi")
+          : failed
+            ? tr("Retry payment · TSh 2,000", "Lipa tena · TSh 2,000")
+            : tr("Pay TSh 2,000", "Lipa TSh 2,000"),
+        "checkout",
+      );
+      const body = me.admin
+        ? "Una ruhusa za msimamizi."
+        : order?.ref
+          ? `<article class="pin"><h3>${tr("Check your phone", "Angalia simu yako")}</h3><p>${tr("Approve TSh 2,000 in your network’s PIN prompt. We’ll check automatically.", "Thibitisha TSh 2,000 kwenye ombi la PIN la mtandao wako. Tutakagua malipo kiotomatiki.")}</p><small>${tr("Missed the prompt? Wait for the result before retrying. If charged, do not pay again.", "Ombi limepita? Subiri majibu kabla ya kujaribu tena. Ukikatwa pesa, usilipe tena.")}</small>${btn("check", tr("Check payment status", "Kagua hali ya malipo"))}</article>`
+          : !enabled
+            ? checking
+              ? "<article>Inakagua huduma ya malipo…</article>"
+              : "<article>" +
+                tr(
+                  "Could not connect. Check your internet.",
+                  "Hatukuweza kuunganisha huduma. Kagua intaneti yako.",
+                ) +
+                btn("service", tr("Reconnect", "Unganisha tena")) +
+                "</article>"
+            : (order
+                ? '<p class="retry">' +
                   tr(
-                    "Cannot connect to payments.",
-                    "Imeshindikana kuunganisha huduma ya malipo.",
+                    "Request incomplete. Use the same number. If charged, do not retry.",
+                    "Ombi halijakamilika. Tumia namba ileile. Ukikatwa pesa, usirudie.",
                   ) +
-                  btn("service", tr("Try again", "Jaribu tena")) +
-                  "</article>"
-              : (!order && mine[0]?.status === "Imekataliwa"
+                  "</p>"
+                : failed
                   ? '<p class="retry">' +
                     tr(
-                      "Last payment incomplete. If no money was deducted, you can try again.",
-                      "Malipo ya mwisho hayakukamilika. Kama hukukatwa pesa, unaweza kujaribu tena.",
+                      "Last payment incomplete. Retry only if you weren’t charged.",
+                      "Malipo hayakukamilika. Jaribu tena ikiwa tu hukukatwa pesa.",
                     ) +
                     "</p>"
-                  : "") +
-                form(
-                  "charge",
-                  '<h3>Lipa kwa simu</h3><div class="names">' +
-                    input("first", "Jina la kwanza") +
-                    input("last", "Jina la mwisho") +
-                    "</div>" +
-                    input("phone", "Namba ya simu · 07 au 06", "tel") +
-                    "<p>" +
-                    tr(
-                      "Snippe uses your name, email and mobile number for payment. Enter your PIN only in your network’s prompt.",
-                      "Snippe hutumia jina, barua pepe na namba yako kwa malipo. Weka PIN kwenye ombi la mtandao wako pekee.",
-                    ) +
-                    "</p>",
-                  order
-                    ? "Endelea na ombi"
-                    : mine[0]?.status === "Imekataliwa"
-                      ? tr("Retry payment · TSh 2,000", "Lipa tena · TSh 2,000")
-                      : "Lipa TSh 2,000",
-                  "checkout",
-                )) +
-        "</div><div><h2>Historia ya malipo</h2>" +
-        (mine.map(list).join("") || "Hujalipa bado.") +
-        "</div></div>"
-      );
+                  : "") + checkout;
+      return `<h1>${tr("Membership", "Uanachama")}</h1><div class="panels billing"><div><article class="price"><small>${tr("ONE MONTH", "MWEZI MMOJA")}</small><strong>TSh 2,000</strong><span>${tr("No automatic renewal", "Hakuna makato ya moja kwa moja")}</span></article>
+${active && !me.admin ? '<article class="paid">' + tr("Active", "Uanachama hai") + " · " + until + "</article>" : ""}
+${active && !order && !me.admin ? '<details class="renew"><summary>' + tr("Add another month", "Ongeza mwezi mwingine") + "</summary>" + body + "</details>" : body}</div>
+<div><details class="receipts"><summary>Historia ya malipo <span>(${mine.length})</span></summary>${mine.map(list).join("") || "Hujalipa bado."}</details></div></div>`;
     }
     case "chat":
       return (
@@ -2002,6 +1997,7 @@ async function act(k, d, el) {
     await queue;
     const { error } = await db.auth.signOut({ scope: "local" });
     if (error) throw error;
+    paymentDraft = null;
     state = user = null;
     screen = "welcome";
     return render();
@@ -2052,44 +2048,111 @@ async function act(k, d, el) {
     )?.ref;
     if (!ref) {
       if (!d) return;
-      d.phone = d.phone.replace(/[ +()-]/g, "").replace(/^0/, "255");
-      if (!/^255[67]\d{8}$/.test(d.phone))
-        return notice("Kagua namba yako ya simu.");
+      const error = (message, field) => {
+        const alert = el.querySelector(".payError");
+        alert.hidden = false;
+        alert.textContent = message;
+        if (field === "payer") el.querySelector("details").open = true;
+        el.elements[field].focus();
+      };
+      const phone = d.phone
+        .replace(/[\s()-]/g, "")
+        .replace(/^\+255|^0/, "255")
+        .replace(/^([67]\d{8})$/, "255$1");
+      if (!/^255[67]\d{8}$/.test(phone))
+        return error(
+          tr(
+            "Use a Tanzanian number like 0712 345 678.",
+            "Tumia namba ya Tanzania kama 0712 345 678.",
+          ),
+          "phone",
+        );
+      const parts = d.payer.trim().split(/\s+/),
+        first = parts.shift(),
+        last = parts.join(" ");
+      if (!first || !last || first.length >= 60 || last.length >= 60)
+        return error(
+          tr(
+            "Enter your first and last name.",
+            "Weka jina la kwanza na la mwisho.",
+          ),
+          "payer",
+        );
+      el.querySelector(".payError").hidden = true;
+      const local = "0" + phone.slice(3);
       if (
         !confirm(
-          (en
-            ? "Send a TSh 2,000 request to "
-            : "Tuma ombi la TSh 2,000 kwa ") +
-            d.phone +
+          tr(
+            "Send a TSh 2,000 payment request to ",
+            "Tuma ombi la TSh 2,000 kwa ",
+          ) +
+            local.slice(0, 4) +
+            " " +
+            local.slice(4, 7) +
+            " " +
+            local.slice(7) +
             "?",
         )
       )
         return;
+      paymentDraft = { uid: user.id, payer: first + " " + last, phone: local };
+      d = { phone, first, last };
     }
-    const session = (await db.auth.getSession()).data.session;
-    const res = await fetch(endpoint, {
-      signal: AbortSignal.timeout(30000),
-      method: "POST",
-      headers: {
-        Authorization: "Bearer " + session.access_token,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify(ref ? { ref } : d),
-    });
-    await sync();
-    notice(
-      !res.ok
-        ? "Hatukuweza kuthibitisha. Kagua historia kabla ya kurudia."
-        : state?.payments?.find(
-              (x) => x.member === user?.id && (!ref || ref === x.ref),
-            )?.status === "Imethibitishwa"
-          ? "Malipo yamethibitishwa."
-          : state?.payments?.find(
-                (x) => x.member === user?.id && (!ref || ref === x.ref),
-              )?.status === "Imekataliwa"
-            ? "Malipo hayajakamilika."
-            : "Angalia ombi kwenye simu yako.",
-    );
+    const action =
+      el?.querySelector("button") ||
+      main.querySelector('[data-action="check"]');
+    const label = action?.textContent;
+    if (action) {
+      action.disabled = true;
+      action.textContent = ref
+        ? tr("Checking…", "Tunakagua…")
+        : tr("Sending request…", "Tunatuma ombi…");
+    }
+    try {
+      const session = (await db.auth.getSession()).data.session;
+      const res = await fetch(endpoint, {
+        signal: AbortSignal.timeout(30000),
+        method: "POST",
+        headers: {
+          Authorization: "Bearer " + session.access_token,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(ref ? { ref } : d),
+      });
+      await sync();
+      const latest = state?.payments?.find(
+        (x) => x.member === user?.id && (!ref || x.ref === ref),
+      );
+      if (latest?.status === "Imethibitishwa" && res.ok) {
+        paymentDraft = null;
+        notice("Malipo yamethibitishwa.");
+      } else if (!res.ok)
+        notice(
+          tr(
+            "Check history before retrying. If charged, do not pay again.",
+            "Kagua historia kabla ya kurudia. Ukikatwa pesa, usilipe tena.",
+          ),
+        );
+      else if (ref && latest?.status === "Inasubiri")
+        notice(
+          tr("Still waiting for confirmation.", "Bado tunasubiri uthibitisho."),
+        );
+    } catch (e) {
+      try {
+        await sync();
+      } catch {}
+      notice(
+        tr(
+          "Connection lost. Check payment history before trying again.",
+          "Muunganisho umekatika. Kagua historia kabla ya kujaribu tena.",
+        ),
+      );
+    } finally {
+      if (action) {
+        action.disabled = false;
+        action.textContent = label;
+      }
+    }
     return;
   }
   if (k === "send") {
@@ -2300,6 +2363,7 @@ setInterval(() => {
     } else messages();
   }
 }, 15000);
+let paymentDraft = null;
 let verifying = false,
   lastPoll = 0;
 async function reconcile() {
@@ -2347,7 +2411,14 @@ async function reconcile() {
     ) {
       state = current;
       render();
-      notice("Hali ya malipo imesasishwa.");
+      if (
+        current.payments.some(
+          (x) => x.ref === p.ref && x.status === "Imethibitishwa",
+        )
+      ) {
+        paymentDraft = null;
+        notice("Malipo yamethibitishwa.");
+      }
     }
   } catch {}
 }
@@ -2408,6 +2479,7 @@ async function ensureClient() {
       devices = [];
       recovering = false;
       document.querySelectorAll("dialog").forEach((x) => x.close());
+      paymentDraft = null;
       state = user = null;
       screen = "welcome";
       render();

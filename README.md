@@ -1,10 +1,10 @@
 # Digital Elites by Creative PRO’S
 
-Toleo 3.8.1 la Android na kivinjari. Uanachama ni TSh 2,000 kwa mwezi wa kalenda. Kila malipo huanzishwa na mwanachama. Hakuna makato ya moja kwa moja.
+Toleo 3.8.2 la Android na kivinjari. Uanachama ni TSh 2,000 kwa mwezi wa kalenda. Kila malipo huanzishwa na mwanachama. Hakuna makato ya moja kwa moja.
 
 ## Kuanza kwenye Android
 
-Pakua DigitalElites-3.8.1.apk kutoka kwenye ujumbe wa mradi. Toleo hili linaweza kusasisha Digital Elites 3.0. Creative PRO’S 2.0 ina kitambulisho kingine. Ingia kwa akaunti yako iliyothibitishwa. Wasifu una njia ya kubadili jina na kutoka. Taarifa za malipo na ratiba zinapatikana kwa kugusa kengele ukiwa ndani ya app.
+Pakua DigitalElites-3.8.2.apk kutoka kwenye ujumbe wa mradi. Toleo hili linaweza kusasisha Digital Elites 3.0. Creative PRO’S 2.0 ina kitambulisho kingine. Ingia kwa akaunti yako iliyothibitishwa. Wasifu una njia ya kubadili jina na kutoka. Taarifa za malipo na ratiba zinapatikana kwa kugusa kengele ukiwa ndani ya app.
 
 ## Muundo wa mradi
 

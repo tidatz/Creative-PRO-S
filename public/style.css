@@ -2071,3 +2071,117 @@ dialog button:disabled {
 .inside .checkout h3 {
   margin: 0 0 12px;
 }
+.inside .billing .price {
+  background:
+    radial-gradient(ellipse at top right, #66350f, transparent 72%), #241a12;
+  gap: 4px;
+  padding: 18px;
+}
+.billing .price small {
+  letter-spacing: 2px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #ffb85c;
+}
+.billing .price strong {
+  font-size: 32px;
+  color: white;
+}
+.billing .price span,
+.billing .checkout small,
+.pin small {
+  font-size: 14px;
+  color: #ccbfaf;
+  line-height: 1.45;
+  display: block;
+}
+.billing .checkout > button,
+.billing .pin button {
+  width: 100%;
+  min-height: 52px;
+  margin-top: 16px;
+  font-size: 16px;
+}
+.billing .checkout input {
+  font-size: 18px;
+  min-height: 50px;
+}
+.billing details {
+  overflow-wrap: anywhere;
+}
+.billing summary {
+  cursor: pointer;
+  padding: 16px 0;
+}
+.billing .who summary {
+  font-size: 14px;
+  color: #ded8d2;
+}
+.billing summary span,
+.billing summary::marker {
+  color: #ffad47;
+}
+.billing .who {
+  margin: 0 0 10px;
+  border-bottom: 1px solid #39342e;
+}
+.billing .receipts {
+  border-top: 1px solid #39342e;
+  margin-top: 16px;
+}
+.billing .receipts summary,
+.billing .renew summary {
+  font-weight: 700;
+}
+.billing .payError {
+  color: #ff9982;
+}
+.billing .paid {
+  color: #91ebbe;
+}
+.billing .retry {
+  font-size: 14px;
+  margin: 12px 0;
+}
+@media (max-width: 600px) {
+  .inside .billing .price {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    align-items: center;
+    padding: 12px 15px;
+    column-gap: 12px;
+  }
+  .billing .price strong {
+    grid-row: 1/3;
+    grid-column: 1;
+    font-size: 23px;
+  }
+  .billing .price small,
+  .billing .price span {
+    grid-column: 2;
+    font-size: 12px;
+    letter-spacing: 0;
+  }
+  .inside .billing .retry {
+    padding: 9px 12px;
+    margin: 8px 0;
+    font-size: 13px;
+  }
+  .inside .billing .checkout {
+    padding: 14px;
+  }
+  .billing .checkout input {
+    margin: 4px 0;
+    min-height: 44px;
+    padding: 10px;
+  }
+  .billing .who summary {
+    padding: 10px 0;
+  }
+  .billing .checkout small {
+    font-size: 13px;
+  }
+  .billing .checkout label {
+    margin: 4px 0;
+  }
+}
