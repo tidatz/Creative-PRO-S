@@ -1,12 +1,45 @@
-# Creative PRO'S
-Jamii ya teknolojia kwa Kiswahili. Android WebView na Vercel zinatumia kiolesura kimoja. Uanachama ni TSh 2,000 kwa mwezi wa kalenda. Kila malipo huanzishwa na mwanachama.
+# Digital Elites by Creative PRO’S
 
-## Ufungaji
-Tumia Node 22 au 24, npm ci, npm test na node payment.test.cjs. Majaribio haya yanatumia PostgreSQL ya ndani na majibu ya mfano. Hayahamishi pesa.
+Toleo 3.1 la Android na kivinjari. Uanachama ni TSh 2,000 kwa mwezi wa kalenda. Kila malipo huanzishwa na mwanachama. Hakuna makato ya moja kwa moja.
 
-Tumia schema.sql mara moja kupitia Supabase migrations. Inahitaji Supabase Auth yenye uthibitisho wa email na publication ya supabase_realtime. Kwenye mradi ulioshirikiwa kagua sera zote za authenticated kabla ya kuruhusu usajili. Weka URL ya Vercel katika Supabase Auth Redirect URLs. Msimamizi anapaswa kujiandikisha na kuthibitisha barua pepe. Mmiliki wa database athibitishe UUID yake kabla ya kumpa admin kwenye cp_private.members.
+## Kuanza kwenye Android
 
-Weka SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY na CP_SITE (URL ya HTTPS bila / mwisho) katika mazingira ya build. CP_GATEWAY_TOKEN iwe token ya siri ya nasibu ya angalau baiti 32. Weka SHA256 ya UTF8 ya token hiyo katika cp_private.gateway.digest kwa njia salama. SNIPPE_API_KEY na SNIPPE_WEBHOOK_SECRET ni za Vercel Production pekee. Usiweke siri kwenye app au GitHub. Webhook inaenda /api/payment?hook=1. Mfumo huhakiki kumbukumbu na kiasi kutoka Snippe. Hali inaweza kukaguliwa tena kwa kitufe cha Malipo. Rejesho la pesa linahitaji ukaguzi wa msimamizi.
+Pakua DigitalElites-3.1.apk kutoka kwenye ujumbe wa mradi. Toleo hili linaweza kusasisha Digital Elites 3.0. Creative PRO’S 2.0 ina kitambulisho kingine. Ingia kwa akaunti yako iliyothibitishwa. Wasifu una njia ya kubadili jina na kutoka. Taarifa za malipo na ratiba zinapatikana kwa kugusa kengele ukiwa ndani ya app.
 
-npm run build huunda public/app.js. Tumia android/build.sh kutoka mzizi wa repo baada ya build kwa TOOLS (Android Build Tools 35), ANDROID_JAR (API 35), STORE na PASSFILE za kusaini. Usiweke funguo kwenye repo.
-Vipindi na rekodi ni viungo vya HTTPS vya mtoa video. Weka ruhusa za watazamaji pia kwa mtoa video.
+## Muundo wa mradi
+
+- client.js ina skrini, usajili, vipindi, ujumbe, uanachama na dashibodi za usimamizi.
+- public ina nembo, picha, fonti ya ikoni, HTML na CSS. app.js hujengwa na esbuild.
+- android ina AndroidManifest.xml, MainActivity.java, nembo na build.sh. WebView inapakia faili za ndani na kuwasiliana na Supabase na Vercel kwa HTTPS.
+- schema.sql inaunda hifadhidata ya Supabase, sera za RLS, Supabase Realtime na kazi za cp_app, cp_active na cp_gateway.
+- api/payment.js ni huduma ya Vercel ya kuanzisha na kuhakiki malipo pamoja na kupokea webhook ya Snippe.
+- test.mjs na payment.test.cjs hujaribu hifadhidata ya ndani na majibu ya Snippe ya mfano. Hazitumi pesa.
+- vercel.json ina mipangilio ya kuchapisha na vichwa vya HTTP.
+
+## Mradi uliopo
+
+TIDA TZ tayari ina schema ya mfumo huu. Usiendeshe schema.sql tena kwenye mradi huo. Usibadilishe funguo au usanidi wa huduma nyingine zinazotumia Supabase hiyo. Hakuna rekodi za wateja, nenosiri, taarifa za siri za biashara au ufunguo wa kusaini Android katika ZIP.
+
+## Ufungaji mpya
+
+1. Tumia Node.js 22 au 24. Endesha npm ci, npm test na node payment.test.cjs.
+2. Kwenye mradi mpya wa Supabase wenye Auth, washa uthibitisho wa email na endesha schema.sql mara moja. Hakikisha publication ya supabase_realtime ipo. Weka anwani ya HTTPS ya app katika Auth Redirect URLs. Hakikisha pia mipangilio ya utumaji wa barua pepe inaruhusu wanachama kupokea ujumbe. Kwa uzalishaji tumia SMTP ya biashara.
+3. Kwenye database, ongeza barua pepe ndogo ya mmiliki unayemwamini katika cp_private.owners(email). Akaunti lazima ithibitishe email yake ili kupata usimamizi. Usitumie metadata ya usajili kuweka ruhusa.
+4. Tengeneza CP_GATEWAY_TOKEN yenye baiti 32 za nasibu au zaidi kwa kutumia kidhibiti cha siri. Weka token hii kwenye Vercel pekee. Kwa muunganisho wa database wenye ruhusa ya mmiliki tumia hoja hii yenye parameter iliyofungwa na driver. Badala ya kuandika token kwenye msimbo au historia ya SQL, ipitishe kama thamani ya parameter.
+
+    INSERT INTO cp_private.gateway(digest) VALUES (sha256(convert_to($1, 'UTF8')));
+
+5. Kwenye Vercel weka SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY na CP_SITE katika mazingira ya build na server. CP_SITE ni anwani ya HTTPS bila alama / mwishoni. Weka CP_GATEWAY_TOKEN, SNIPPE_API_KEY na SNIPPE_WEBHOOK_SECRET kama Sensitive katika Production pekee. Faili env.example ina majina tu. Usiweke service_role kwenye frontend. Chapisha upya baada ya kubadilisha environment variables.
+6. Weka URL ya webhook kuwa CP_SITE ikifuatiwa na /api/payment?hook=1. Huduma hutumia raw body, saini na timestamp, halafu huhakiki kiasi, sarafu, aina ya muamala na reference kwa Snippe. GET /api/payment huonyesha ready ikiwa mipangilio ipo. Hali hii haithibitishi kuwa funguo zinakubaliwa na Snippe. Ikiwa hali ni closed usikusanye malipo.
+7. Tumia npm run build baada ya kupakia environment variables kwenye shell. Kwa ukaguzi wa kiolesura pekee unaweza kutumia npx serve public. API ya malipo inahitaji Vercel. Kwenye huduma ya Android badilisha host inayoruhusiwa ndani ya android/MainActivity.java ukihama domain. Ukibadili origin ya WebView ibadilishe pia kwenye CORS ya api/payment.js.
+8. Kwa Android tumia Linux, JDK 17, zip, Android Build Tools 35 na android.jar API 35. Weka TOOLS kuwa njia kamili ya folda ya build tools, ANDROID_JAR kuwa njia ya android.jar, STORE kuwa njia ya keystore ya mmiliki na PASSFILE kuwa njia ya faili binafsi la nenosiri la keystore. Endesha bash android/build.sh baada ya npm run build. Matokeo yako ni out/DigitalElites.apk. Android inahitaji cheti kilekile kwa sasisho la app. Tunza nakala ya keystore na nenosiri lake nje ya GitHub.
+
+## Usimamizi na vipindi
+
+Baada ya kuingia chagua Admin, kisha Ongeza kipindi. Andika mada, tarehe na saa za Tanzania, kiungo cha HTTPS na aina ya kipindi. Tumia Hariri kubadilisha kiungo cha kipindi kuwa rekodi baada ya kumalizika. App hutumia huduma ya video ya nje. Weka ruhusa za watazamaji pia kwa mtoa huduma huyo. Rekodi zisizo na kiungo hazitacheza. Admin anaweza kuondoa ujumbe, kuangalia wanachama na kuchuja malipo. Mapato yanaonyesha kiasi kilichothibitishwa kabla ya ada. Grafu inaonyesha idadi ya malipo kwa miezi sita.
+
+## Kukagua kabla ya kupokea malipo
+
+Kwa akaunti za majaribio, hakiki uthibitisho wa email, kurejesha nenosiri, chat kwenye simu mbili na usiri wa viungo kwa mwanachama ambaye hajalipa. Hakiki webhook ya Snippe kwenye mazingira ya majaribio kabla ya kutumia pesa halisi. Angalia kuwa tukio lilelile likirudi haliongezi muda mara mbili. Usitume PIN, API key au nenosiri kwa chat.
+
+Nembo na picha za chapa zimetolewa kwa mradi huu. Ikoni ni za Ionicons chini ya leseni ya MIT.

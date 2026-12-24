@@ -10,8 +10,8 @@ public class MainActivity extends Activity {
  public void onCreate(Bundle state){
   super.onCreate(state);
   web=new WebView(this);android.widget.FrameLayout root=new android.widget.FrameLayout(this);root.addView(web);
-  getWindow().setStatusBarColor(Color.rgb(5,14,23));
-  getWindow().setNavigationBarColor(Color.rgb(5,14,23));
+  getWindow().setStatusBarColor(Color.rgb(9,9,11));
+  getWindow().setNavigationBarColor(Color.rgb(9,9,11));
   getWindow().getDecorView().setSystemUiVisibility(0);
   if(android.os.Build.VERSION.SDK_INT>=35){
    root.setOnApplyWindowInsetsListener((v,insets)->{

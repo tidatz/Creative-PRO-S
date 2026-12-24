@@ -1,63 +1,140 @@
-const {createHmac,timingSafeEqual}=require('node:crypto')
-const env=process.env
-async function call(url,options){
- const r=await fetch(url,{...options,signal:AbortSignal.timeout(10000),redirect:'error'})
- if(!r.ok)throw Object.assign(Error('request failed'),{status:r.status})
- return r.json()
+const { createHmac, timingSafeEqual } = require("node:crypto");
+const env = process.env;
+async function call(url, options) {
+  const r = await fetch(url, {
+    ...options,
+    signal: AbortSignal.timeout(10000),
+    redirect: "error",
+  });
+  if (!r.ok) throw Object.assign(Error("request failed"), { status: r.status });
+  return r.json();
 }
-function gateway(action,args){
- return call(env.SUPABASE_URL+'/rest/v1/rpc/cp_gateway',{method:'POST',headers:{apikey:env.SUPABASE_PUBLISHABLE_KEY,'Content-Type':'application/json'},body:JSON.stringify({token:env.CP_GATEWAY_TOKEN,action,...args})})
+function gateway(action, args) {
+  return call(env.SUPABASE_URL + "/rest/v1/rpc/cp_gateway", {
+    method: "POST",
+    headers: {
+      apikey: env.SUPABASE_PUBLISHABLE_KEY,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ token: env.CP_GATEWAY_TOKEN, action, ...args }),
+  });
 }
-const payment='https://api.snippe.sh/v1/payments'
-const headers=()=>({Authorization:'Bearer '+env.SNIPPE_API_KEY,'Content-Type':'application/json'})
-async function verify(reference,who){
- if(!/^[a-zA-Z0-9_-]{5,100}$/.test(reference||''))throw Error()
- const p=await gateway('lookup',{reference,who})
- if(p.status!=='Inasubiri')return p.status
- const {data}=await call(payment+'/'+reference,{headers:headers()})
- if(data.reference!==reference||data.amount?.value!==2000||data.amount?.currency!=='TZS'||data.payment_type!=='mobile')throw Error()
- return (await gateway('settle',{reference,result:data.status})).status
+const payment = "https://api.snippe.sh/v1/payments";
+const headers = () => ({
+  Authorization: "Bearer " + env.SNIPPE_API_KEY,
+  "Content-Type": "application/json",
+});
+async function verify(reference, who) {
+  if (!/^[a-zA-Z0-9_-]{5,100}$/.test(reference || "")) throw Error();
+  const p = await gateway("lookup", { reference, who });
+  if (p.status !== "Inasubiri") return p.status;
+  const { data } = await call(payment + "/" + reference, {
+    headers: headers(),
+  });
+  if (
+    data.reference !== reference ||
+    data.amount?.value !== 2000 ||
+    data.amount?.currency !== "TZS" ||
+    data.payment_type !== "mobile"
+  )
+    throw Error();
+  return (await gateway("settle", { reference, result: data.status })).status;
 }
-module.exports=async function handler(req,res){
- res.setHeader('Cache-Control','no-store')
- res.setHeader('Access-Control-Allow-Origin','https://creativepros.invalid')
- res.setHeader('Access-Control-Allow-Headers','authorization,content-type')
- res.setHeader('Access-Control-Allow-Methods','POST,GET,OPTIONS')
- const send=(n,status)=>res.status(n).json({status})
- if(req.method==='OPTIONS')return res.status(204).end()
- if(!['SNIPPE_API_KEY','SNIPPE_WEBHOOK_SECRET','CP_GATEWAY_TOKEN','SUPABASE_PUBLISHABLE_KEY','SUPABASE_URL','CP_SITE'].every(k=>env[k]))return send(503,'closed')
- if(req.method==='GET')return send(200,'ready')
- if(req.method!=='POST')return send(405,'error')
- try{
- if(req.query.hook==='1'){
- const t=req.headers['x-webhook-timestamp'],sig=req.headers['x-webhook-signature']||''
- if(!/^\d{10}$/.test(t)||Math.abs(Date.now()/1000-Number(t))>300||!/^[0-9a-f]{64}$/i.test(sig))return send(401,'invalid')
- const parts=[];let n=0
- for await(const chunk of req){n+=chunk.length;if(n>65536)return send(413,'size');parts.push(Buffer.from(chunk))}
- const raw=Buffer.concat(parts)
- const expected=createHmac('sha256',env.SNIPPE_WEBHOOK_SECRET).update(t+'.').update(raw).digest()
- if(!timingSafeEqual(expected,Buffer.from(sig,'hex')))return send(401,'invalid')
- const event=JSON.parse(raw)
- if(!['payment.completed','payment.failed','payment.expired'].includes(event.type))return send(200,'ignored')
- return send(200,await verify(event.data.reference,null))
- }
- const authorization=req.headers.authorization
- if(!authorization?.startsWith('Bearer '))return send(401,'login')
- const user=await call(env.SUPABASE_URL+'/auth/v1/user',{headers:{apikey:env.SUPABASE_PUBLISHABLE_KEY,authorization}})
- if(!user.id||!user.email_confirmed_at)return send(403,'login')
- const who=user.id
- const {phone,first,last,ref}=req.body
- if(ref)return send(200,await verify(ref,who))
- if(!/^255[67]\d{8}$/.test(phone)||![first,last].every(x=>typeof x==='string'&&x.trim()&&x.length<60))return send(400,'details')
- const p=await gateway('reserve',{who})
- if(p.ref)return send(200,await verify(p.ref,who))
- let created
- try{
- created=await call(payment,{method:'POST',headers:{...headers(),'Idempotency-Key':p.request_id},body:JSON.stringify({payment_type:'mobile',details:{amount:2000,currency:'TZS'},phone_number:phone,customer:{firstname:first,lastname:last,email:user.email},metadata:{order_id:p.request_id},webhook_url:env.CP_SITE+'/api/payment?hook=1'})})
- }catch(e){if([400,422].includes(e.status))await gateway('cancel',{who,request:p.request_id});throw e}
- const reference=created.data?.reference
- if(!reference)throw Error()
- await gateway('bind',{who,request:p.request_id,reference})
- return send(200,'Inasubiri')
- }catch{return send(502,'retry')}
-}
+module.exports = async function handler(req, res) {
+  res.setHeader("Cache-Control", "no-store");
+  res.setHeader("Access-Control-Allow-Origin", "https://creativepros.invalid");
+  res.setHeader("Access-Control-Allow-Headers", "authorization,content-type");
+  res.setHeader("Access-Control-Allow-Methods", "POST,GET,OPTIONS");
+  const send = (n, status) => res.status(n).json({ status });
+  if (req.method === "OPTIONS") return res.status(204).end();
+  if (
+    ![
+      "SNIPPE_API_KEY",
+      "SNIPPE_WEBHOOK_SECRET",
+      "CP_GATEWAY_TOKEN",
+      "SUPABASE_PUBLISHABLE_KEY",
+      "SUPABASE_URL",
+      "CP_SITE",
+    ].every((k) => env[k])
+  )
+    return send(503, "closed");
+  if (req.method === "GET") return send(200, "ready");
+  if (req.method !== "POST") return send(405, "error");
+  try {
+    if (req.query.hook === "1") {
+      const t = req.headers["x-webhook-timestamp"],
+        sig = req.headers["x-webhook-signature"] || "";
+      if (
+        !/^\d{10}$/.test(t) ||
+        Math.abs(Date.now() / 1000 - Number(t)) > 300 ||
+        !/^[0-9a-f]{64}$/i.test(sig)
+      )
+        return send(401, "invalid");
+      const parts = [];
+      let n = 0;
+      for await (const chunk of req) {
+        n += chunk.length;
+        if (n > 65536) return send(413, "size");
+        parts.push(Buffer.from(chunk));
+      }
+      const raw = Buffer.concat(parts);
+      const expected = createHmac("sha256", env.SNIPPE_WEBHOOK_SECRET)
+        .update(t + ".")
+        .update(raw)
+        .digest();
+      if (!timingSafeEqual(expected, Buffer.from(sig, "hex")))
+        return send(401, "invalid");
+      const event = JSON.parse(raw);
+      if (
+        !["payment.completed", "payment.failed", "payment.expired"].includes(
+          event.type,
+        )
+      )
+        return send(200, "ignored");
+      return send(200, await verify(event.data.reference, null));
+    }
+    const authorization = req.headers.authorization;
+    if (!authorization?.startsWith("Bearer ")) return send(401, "login");
+    const user = await call(env.SUPABASE_URL + "/auth/v1/user", {
+      headers: { apikey: env.SUPABASE_PUBLISHABLE_KEY, authorization },
+    });
+    if (!user.id || !user.email_confirmed_at) return send(403, "login");
+    const who = user.id;
+    const { phone, first, last, ref } = req.body;
+    if (ref) return send(200, await verify(ref, who));
+    if (
+      !/^255[67]\d{8}$/.test(phone) ||
+      ![first, last].every(
+        (x) => typeof x === "string" && x.trim() && x.length < 60,
+      )
+    )
+      return send(400, "details");
+    const p = await gateway("reserve", { who });
+    if (p.ref) return send(200, await verify(p.ref, who));
+    let created;
+    try {
+      created = await call(payment, {
+        method: "POST",
+        headers: { ...headers(), "Idempotency-Key": p.request_id },
+        body: JSON.stringify({
+          payment_type: "mobile",
+          details: { amount: 2000, currency: "TZS" },
+          phone_number: phone,
+          customer: { firstname: first, lastname: last, email: user.email },
+          metadata: { order_id: p.request_id },
+          webhook_url: env.CP_SITE + "/api/payment?hook=1",
+        }),
+      });
+    } catch (e) {
+      if ([400, 422].includes(e.status))
+        await gateway("cancel", { who, request: p.request_id });
+      throw e;
+    }
+    const reference = created.data?.reference;
+    if (!reference) throw Error();
+    await gateway("bind", { who, request: p.request_id, reference });
+    return send(200, "Inasubiri");
+  } catch {
+    return send(502, "retry");
+  }
+};
