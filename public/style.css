@@ -2519,3 +2519,56 @@ button:disabled { opacity: .55; cursor: not-allowed; }
 .inside .course [data-action^="remove:"] { color:#ffad9a; }
 .inside [hidden] {display:none!important}
 .inside .course a.soft { text-align:center; white-space:normal; }
+/* Community */
+#community{display:flex;flex-direction:column;height:calc(100vh - 203px);height:calc(100dvh - 203px);min-height:330px;max-width:980px;margin:auto;border:1px solid #39393c;border-radius:20px;background:#101013;overflow:hidden}
+#community button{min-height:42px;padding:8px 12px;font-size:14px}
+#community [data-chat]{background:#2b2b30;color:#ffdfc2;flex-shrink:0}
+#community button[title]{width:42px;border-radius:50%;padding:0;background:transparent;color:#fdb879}
+#community button[title]:hover{background:#3c312a}
+#community .groupHead,.writeRow,#quote,#pendingFile,.msgMeta,#extras,.callTools{display:flex;align-items:center;gap:6px}
+.groupHead{padding:12px 16px;background:#1e1e22;border-bottom:1px solid var(--line)}
+.groupHead>div{flex:1}.groupHead .mark{width:38px;height:38px;margin-right:5px;flex:none}
+#community small{margin:0;font-size:12px;color:#c7c6cc}
+#chatFilter{margin:0;border-radius:0}
+#messages{flex:1;overflow-y:auto;overscroll-behavior:contain;padding:12px clamp(10px,3vw,30px);background:radial-gradient(#ffffff09 1px,transparent 1px) 0 0/20px 20px,#111114;scrollbar-color:#534032 transparent}
+#messages .bubble{max-width:min(85%,540px);padding:10px 14px 5px;white-space:normal;box-shadow:0 2px 4px #0002}
+#messages .mine{background:#543018}
+#messages .bubble b{color:#ffb570;font-size:13px;margin-bottom:4px}
+.msgText{white-space:pre-wrap;line-height:1.5}
+.msgMeta{justify-content:flex-end;flex-wrap:wrap;color:#d1c6be;font-size:11px}
+#community .msgMeta button{min-height:32px;width:auto;font-size:12px;padding:4px}
+#community .msgMeta svg{width:17px}
+#community .quoted,#community .vote,#community .fileLink{display:flex;width:100%;text-align:left;justify-content:space-between;background:#0003;border-radius:9px;white-space:normal;overflow-wrap:anywhere;margin:6px 0}
+#community .quoted{border-left:3px solid var(--orange);font-weight:500}
+#community .vote[aria-pressed=true]{border-color:var(--orange);color:#fff}
+#messages :is(video,img,audio){display:block;width:320px;max-width:100%;max-height:320px}
+#messages a{font-size:13px;margin:6px 0;white-space:normal;overflow-wrap:anywhere}
+.writeBox{padding:10px;background:#1d1d21}
+.writeRow textarea{resize:none;min-height:46px;max-height:96px;flex:1;margin:0;border-radius:21px;padding:10px 14px;background:#101013}
+#community [data-chat=send]{background:var(--orange);color:#150f09}
+#community [data-chat=mic]:has(path[d^="M5 5h14"]){color:#ff9287;background:#51201d}
+#quote,#pendingFile,#extras,.callTools{flex-wrap:wrap;margin:4px 0 10px}
+#quote span,#pendingFile span{flex:1;border-left:3px solid var(--orange);padding:4px 12px;font-size:14px}
+#pendingFile audio{height:36px;max-width:100%}
+#room{background:#232329;padding:10px;max-height:55%;overflow:auto}
+#room #hang{color:white;background:#ba3434}
+#room .callTools button{background:#3d3d46;color:white}
+.participants{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(125px,100%),1fr));gap:8px;margin:8px 0}
+.participants video{width:100%;max-height:170px;background:#111;border-radius:12px}
+@media(min-width:950px){#community{height:calc(100dvh - 144px)}}
+@media(max-width:600px){
+ main.inside:has(#community){padding:0 6px 78px}
+ main.inside:has(#community) header{padding:7px 5px;margin:0}
+ #community{height:calc(100dvh - 138px - env(safe-area-inset-bottom));border-radius:15px}
+ #community .groupHead{padding:8px;gap:1px;font-size:14px}
+ .groupHead .mark{width:30px;height:30px}
+ #community button[title]{width:37px}
+ .writeBox{padding:7px 4px}.writeRow{gap:1px}
+ #community .bubble{max-width:93%}
+}
+@media(max-width:949px){
+ main.inside:has(#community)>header{display:none}
+ main.inside:has(#community){padding:5px 5px 0}
+ #community{height:calc(100vh - 85px);height:calc(100dvh - 85px - env(safe-area-inset-bottom))}
+}
+#community .fileLink{justify-content:flex-start;color:#ffca93}
