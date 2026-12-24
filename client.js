@@ -1,3 +1,5 @@
+import {community,shell} from "./community.js";
+let groupChat;
 import { en, t, change, localize } from "./language.js";
 import { englishTerms } from "./terms.js";
 import { version, terms } from "./terms.js";
@@ -1567,19 +1569,7 @@ ${active && !order && !me.admin ? '<details class="renew"><summary>' + tr("Add a
 <div><details class="receipts"><summary>Historia ya malipo <span>(${mine.length})</span></summary>${mine.map(list).join("") || "Hujalipa bado."}</details></div></div>`;
     }
     case "chat":
-      return (
-        "<h1>Gumzo la jamii</h1>" +
-        (active
-          ? '<label>'+tr("Search last 100 messages","Tafuta kati ya ujumbe 100 wa karibuni")+'<input id="chatFilter" type="text" maxlength="120"></label><small id="noChat" hidden>'+tr("No results","Hakuna matokeo")+'</small><section id="messages">Inatafuta ujumbe…</section>' +
-            form(
-              "send",
-              '<input name="body" aria-label="Ujumbe" placeholder="Andika ujumbe…" required maxlength=1000>',
-              ic("send") + " Tuma",
-              "row composer",
-            )
-          : "<p>Ukishalipia utaweza kuzungumza na wanachama.</p>" +
-            btn("pay", access))
-      );
+      return active ? shell(tr) : "<p>Ukishalipia utaweza kuzungumza na wanachama.</p>" + btn("pay",access);
     case "security":
       return securityView();
     case "me":
@@ -1655,46 +1645,12 @@ ${active && !order && !me.admin ? '<details class="renew"><summary>' + tr("Add a
   return "";
 }
 function stop() {
+  groupChat?.dispose();groupChat=null;
   epoch++;
   if (stream) db.removeChannel(stream);
   stream = null;
 }
-async function messages() {
-  const node = $("#messages");
-  if (!node) return;
-  const { data, error } = await db
-    .from("cp_messages")
-    .select("*")
-    .order("id", { ascending: false })
-    .limit(100);
-  if (!node.isConnected) return;
-  if (error) {
-    node.textContent = t("Imeshindikana kupata ujumbe.");
-    return;
-  }
-  const bottom = innerHeight + scrollY >= document.body.scrollHeight - 160;
-  node.innerHTML =
-    data
-      .reverse()
-      .map(
-        (m) =>
-          '<div class="bubble ' +
-          (m.sender === user.id ? "mine" : "") +
-          '"><b>' +
-          esc(m.name) +
-          "</b>" +
-          esc(m.body) +
-          "<small>" +
-          dt(m.sent) +
-          "</small>" +
-          (state.me.admin ? btn("moderate:" + m.id, t("Ondoa"), "clear") : "") +
-          "</div>",
-      )
-      .join("") || "<article>Anzisha mazungumzo kwa kuuliza swali.</article>";
-  localize(node);
-  searchMessages();
-  if (bottom && !$("#chatFilter")?.value) scrollTo(0, document.body.scrollHeight);
-}
+async function messages(){await groupChat?.refresh()}
 function search() {
   const q = main.querySelector("input[type=search]").value.trim().toLowerCase(),
     v = main.dataset.filter;
@@ -1892,6 +1848,7 @@ function draw() {
         : auth());
   scrollTo(0, 0);
   if ($("#messages")) {
+    groupChat=community({db,user,admin:state.me.admin,t:tr,esc,notice,fail,showDialog,dt,searchMessages});
     stream = db
       .channel("cp-" + epoch)
       .on(
