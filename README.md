@@ -1,10 +1,10 @@
 # Digital Elites by Creative PRO’S
 
-Toleo 3.3 la Android na kivinjari. Uanachama ni TSh 2,000 kwa mwezi wa kalenda. Kila malipo huanzishwa na mwanachama. Hakuna makato ya moja kwa moja.
+Toleo 3.4 la Android na kivinjari. Uanachama ni TSh 2,000 kwa mwezi wa kalenda. Kila malipo huanzishwa na mwanachama. Hakuna makato ya moja kwa moja.
 
 ## Kuanza kwenye Android
 
-Pakua DigitalElites-3.3.apk kutoka kwenye ujumbe wa mradi. Toleo hili linaweza kusasisha Digital Elites 3.0. Creative PRO’S 2.0 ina kitambulisho kingine. Ingia kwa akaunti yako iliyothibitishwa. Wasifu una njia ya kubadili jina na kutoka. Taarifa za malipo na ratiba zinapatikana kwa kugusa kengele ukiwa ndani ya app.
+Pakua DigitalElites-3.4.apk kutoka kwenye ujumbe wa mradi. Toleo hili linaweza kusasisha Digital Elites 3.0. Creative PRO’S 2.0 ina kitambulisho kingine. Ingia kwa akaunti yako iliyothibitishwa. Wasifu una njia ya kubadili jina na kutoka. Taarifa za malipo na ratiba zinapatikana kwa kugusa kengele ukiwa ndani ya app.
 
 ## Muundo wa mradi
 
@@ -49,3 +49,6 @@ Existing installations apply terms.sql once. New databases use schema.sql only.
 Google OAuth web client callback https://zyybqocqndpqbqeqhnto.supabase.co/auth/v1/callback
 Enable Google in Supabase Auth with the client ID and secret. Set Site URL https://creative-pros-tz.vercel.app and allow https://creative-pros-tz.vercel.app/ and tz.digitalelites.community://auth/callback as redirect URLs. Do not put secrets in the app.
 Onboarding photos from Pexels (3184291, 3184298, 5905709) for illustration.
+
+## 3.4
+English is the default. The language button switches to Kiswahili and stores the choice locally. Each password field has an independent reveal button. Admin accounts land on the community overview, members on their personal dashboard. No database changes from 3.3.

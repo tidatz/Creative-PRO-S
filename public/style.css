@@ -1267,29 +1267,357 @@ main.welcome {
 .story .steps .clear {
   box-shadow: none;
 }
-.story .art{margin:clamp(14px,3vh,34px) 5% 22px;border-radius:30px 30px 65px 30px;overflow:hidden;mask-image:none;border-bottom:4px solid #ff8707;background:#221811}
-.portraits{position:absolute;inset:0;display:flex;transition:transform .55s cubic-bezier(.22,.8,.3,1)}
-.portraits img{width:100%;height:100%;flex:none;object-fit:cover;pointer-events:none}
-.portraits[data-at="1"]{transform:translateX(-100%)}
-.portraits[data-at="2"]{transform:translateX(-200%)}
-.story .scene h1{font-size:clamp(30px,min(10.6vw,5.3vh),53px);margin-bottom:10px}
-.story .scene p{font-size:clamp(14px,4vw,17px);line-height:1.42;max-width:400px;color:#d9d6d2}
-@media(prefers-reduced-motion:reduce){.portraits{transition:none}}
-@media(min-width:850px){.story .art{max-height:570px}}
-.agreement{font-size:15px;line-height:1.6;margin:12px 0 18px}
-.agreement label{display:inline;font:inherit;margin:0}
-.agreement input{width:19px;height:19px;accent-color:#ff9200;vertical-align:middle;margin:0 4px 0 0}
-.agreement button.clear{font:inherit;text-decoration:underline;min-height:0;padding:0;color:#ffab32}
-.google{background:white;color:#171717;border:0}
-.google strong{color:#235dbe;font-size:20px;margin-right:9px}
-.divider{text-align:center;font-size:14px;color:#ccc}
-dialog{max-width:min(92vw,520px);width:100%;max-height:82dvh;background:#161618;color:white;border:1px solid #514538;border-radius:22px;padding:22px;overscroll-behavior:contain}
-dialog::backdrop{background:#000c}
-dialog h3{color:#ffa32c}
-dialog p{font-size:15px;line-height:1.55;color:#ddd}
-dialog [data-action=close]{position:sticky;bottom:0;background:#323235}
-.photo.login,.photo.join{background:url(p3184291.webp) center/cover}
-.photo.login{background-image:url(p5905709.webp)}
-.fields button.google{background:#fff;color:#1b1b1b;min-height:46px}
-.fields .agreement button.clear{padding:0;min-height:0}
-@media(max-width:680px){.sign .photo.join{display:none}.sign .fields{padding:16px}.sign .fields h1{font-size:26px;margin-bottom:14px}.sign .fields input:not([type=checkbox]){min-height:42px;height:44px}.sign .fields label{margin-top:9px}.divider{margin:10px 0}}
+.story .art {
+  margin: clamp(14px, 3vh, 34px) 5% 22px;
+  border-radius: 30px 30px 65px 30px;
+  overflow: hidden;
+  mask-image: none;
+  border-bottom: 4px solid #ff8707;
+  background: #221811;
+}
+.portraits {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  transition: transform 0.55s cubic-bezier(0.22, 0.8, 0.3, 1);
+}
+.portraits img {
+  width: 100%;
+  height: 100%;
+  flex: none;
+  object-fit: cover;
+  pointer-events: none;
+}
+.portraits[data-at="1"] {
+  transform: translateX(-100%);
+}
+.portraits[data-at="2"] {
+  transform: translateX(-200%);
+}
+.story .scene h1 {
+  font-size: clamp(30px, min(10.6vw, 5.3vh), 53px);
+  margin-bottom: 10px;
+}
+.story .scene p {
+  font-size: clamp(14px, 4vw, 17px);
+  line-height: 1.42;
+  max-width: 400px;
+  color: #d9d6d2;
+}
+@media (prefers-reduced-motion: reduce) {
+  .portraits {
+    transition: none;
+  }
+}
+@media (min-width: 850px) {
+  .story .art {
+    max-height: 570px;
+  }
+}
+.agreement {
+  font-size: 15px;
+  line-height: 1.6;
+  margin: 12px 0 18px;
+}
+.agreement label {
+  display: inline;
+  font: inherit;
+  margin: 0;
+}
+.agreement input {
+  width: 19px;
+  height: 19px;
+  accent-color: #ff9200;
+  vertical-align: middle;
+  margin: 0 4px 0 0;
+}
+.agreement button.clear {
+  font: inherit;
+  text-decoration: underline;
+  min-height: 0;
+  padding: 0;
+  color: #ffab32;
+}
+.google {
+  background: white;
+  color: #171717;
+  border: 0;
+}
+.google strong {
+  color: #235dbe;
+  font-size: 20px;
+  margin-right: 9px;
+}
+.divider {
+  text-align: center;
+  font-size: 14px;
+  color: #ccc;
+}
+dialog {
+  max-width: min(92vw, 520px);
+  width: 100%;
+  max-height: 82dvh;
+  background: #161618;
+  color: white;
+  border: 1px solid #514538;
+  border-radius: 22px;
+  padding: 22px;
+  overscroll-behavior: contain;
+}
+dialog::backdrop {
+  background: #000c;
+}
+dialog h3 {
+  color: #ffa32c;
+}
+dialog p {
+  font-size: 15px;
+  line-height: 1.55;
+  color: #ddd;
+}
+dialog [data-action="close"] {
+  position: sticky;
+  bottom: 0;
+  background: #323235;
+}
+.photo.login,
+.photo.join {
+  background: url(p3184291.webp) center/cover;
+}
+.photo.login {
+  background-image: url(p5905709.webp);
+}
+.fields button.google {
+  background: #fff;
+  color: #1b1b1b;
+  min-height: 46px;
+}
+.fields .agreement button.clear {
+  padding: 0;
+  min-height: 0;
+}
+@media (max-width: 680px) {
+  .sign .photo.join {
+    display: none;
+  }
+  .sign .fields {
+    padding: 16px;
+  }
+  .sign .fields h1 {
+    font-size: 26px;
+    margin-bottom: 14px;
+  }
+  .sign .fields input:not([type="checkbox"]) {
+    min-height: 42px;
+    height: 44px;
+  }
+  .sign .fields label {
+    margin-top: 9px;
+  }
+  .divider {
+    margin: 10px 0;
+  }
+}
+.secret {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.secret input {
+  padding-right: 52px;
+  margin-bottom: 0;
+}
+.secret button.peek {
+  position: absolute;
+  right: 2px;
+  bottom: 0;
+  width: 44px;
+  height: 44px;
+  min-height: 44px;
+  padding: 0;
+  color: #e4ddd7;
+}
+.secret .peek i {
+  font-size: 23px;
+}
+.peek[aria-pressed="true"]::after {
+  content: "";
+  width: 25px;
+  height: 2px;
+  transform: rotate(42deg);
+  background: currentColor;
+  position: absolute;
+  box-shadow: 0 2px #111;
+}
+.story .identity {
+  width: 90%;
+  justify-content: space-between;
+}
+button.lang,
+header button.lang:not(.brand) {
+  font-size: 13px;
+  min-height: 40px;
+  padding: 6px 10px;
+  border: 1px solid #493727;
+  border-radius: 24px;
+  color: #ffb35c;
+  white-space: nowrap;
+}
+header .lang {
+  margin-left: 6px;
+}
+header .brand {
+  margin-right: auto;
+}
+.recovery .lang {
+  display: flex;
+  margin-left: auto;
+}
+.eyebrow {
+  font-size: 11px;
+  letter-spacing: 1.7px;
+  color: #ffae49;
+  text-transform: uppercase;
+  font-weight: 750;
+  margin-bottom: 7px;
+}
+.passcard {
+  background:
+    radial-gradient(ellipse at 95% -30%, #8b490b, transparent 68%),
+    linear-gradient(135deg, #22170f, #171312);
+  border-color: #6d4321;
+}
+.livecard.next {
+  background:
+    linear-gradient(90deg, #131214 2%, #161419df 55%, #14111080),
+    url(p3184298.webp) center 35% / cover;
+  border-color: #423835;
+}
+.livecard h2 {
+  margin: 4px 0;
+  font-size: 25px;
+}
+.livecard p,
+.passcard p {
+  margin: 0 0 7px;
+  color: #efe5da;
+}
+.livecard.next button {
+  background: #fff;
+  color: #14110d;
+}
+.shortcuts {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 9px;
+  margin: 16px 0;
+}
+.shortcuts button {
+  font-size: 14px;
+  min-width: 0;
+  padding: 9px 3px;
+  gap: 5px;
+}
+.shortcuts i {
+  font-size: 19px;
+}
+.inside article:has(.trend) {
+  background: linear-gradient(160deg, #1f1b18, #111114);
+}
+#ledger {
+  scroll-margin-top: 20px;
+}
+@media (max-width: 600px) {
+  .inside nav button {
+    font-size: clamp(10px, 2.85vw, 13px);
+    min-width: 0;
+    padding: 3px 0;
+  }
+  .inside header .row {
+    gap: 0;
+  }
+  .inside header button.icon {
+    width: 35px;
+    padding: 4px;
+  }
+  .inside header .brand,
+  .story .brand,
+  header .brand {
+    font-size: clamp(15px, 4.6vw, 20px);
+    gap: 6px;
+  }
+  header .brand .mark {
+    width: 34px;
+    height: 34px;
+  }
+  header .brand small {
+    letter-spacing: 0.075em;
+    font-size: 7px;
+  }
+  header button.lang:not(.brand) {
+    padding: 5px 7px;
+    font-size: 12px;
+  }
+  header {
+    gap: 3px;
+  }
+  .inside .panels article {
+    padding: 16px;
+    gap: 5px;
+  }
+  .inside .panels article h3 {
+    margin: 0;
+  }
+  .inside h1 {
+    font-size: 29px;
+    margin-bottom: 16px;
+  }
+  .inside .stats {
+    grid-template-columns: 1fr 1fr;
+    gap: 9px;
+  }
+  .inside .stats article {
+    padding: 14px;
+    margin: 0;
+  }
+  .inside .stats article:last-child {
+    grid-column: span 2;
+    display: flex;
+    align-items: center;
+    gap: 9px;
+  }
+  .inside .stats article:last-child strong {
+    margin-left: auto;
+    font-size: 21px;
+  }
+  .shortcuts button {
+    font-size: clamp(12px, 3.4vw, 15px);
+    flex-direction: column;
+  }
+  .shortcuts button:last-child {
+    flex-direction: row;
+  }
+  .inside .line h2 {
+    font-size: 19px;
+  }
+}
+.fields .agreement label {
+  display: inline;
+  margin: 0;
+}
+.fields .agreement label input[type="checkbox"] {
+  display: inline-block;
+  width: 19px;
+  height: 19px;
+  min-height: 0;
+  margin: 0 5px 0 0;
+}
+.fields .agreement {
+  font-size: 14px;
+}
+.fields .agreement button.clear {
+  font-size: 14px;
+}
+.inside .panels article.passcard .status {
+  font-size: 28px;
+}

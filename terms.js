@@ -1,5 +1,5 @@
-export const version="2026-12-24";
-export const terms=`<h2 id="termsTitle">Masharti ya uanachama</h2>
+export const version = "2026-12-24";
+export const terms = `<h2 id="termsTitle">Masharti ya uanachama</h2>
 <p>Digital Elites by Creative PRO’S · 24 Desemba 2026</p>
 <h3>1. Jamii yetu</h3><p>Tunawakutanisha waanzilishi wa kampuni za teknolojia na watu wanaopenda teknolojia. Unaweza kujadili mawazo, kushiriki mikutano ya moja kwa moja na kutazama rekodi zilizowekwa kwenye app.</p>
 <h3>2. Akaunti yako</h3><p>Tumia taarifa sahihi na akaunti yako mwenyewe. Linda nenosiri lako na usishiriki akaunti au viungo vya mikutano na watu wengine. Tujulishe ukiona matumizi usiyoyatambua.</p>
@@ -10,3 +10,11 @@ export const terms=`<h2 id="termsTitle">Masharti ya uanachama</h2>
 <h3>6. Taarifa zako</h3><p>Tunatumia jina, barua pepe, ujumbe, taarifa za kukubali masharti na kumbukumbu za malipo kuendesha jamii na kutatua matatizo ya akaunti. Jina la wasifu na ujumbe huonekana kwa wanachama. Google ikitumika hutupatia taarifa za akaunti ulizoruhusu. Supabase na Vercel huendesha mfumo. Snippe hushughulikia malipo pamoja na namba ya simu unayoweka.</p>
 <p>Unaweza kuomba kuona, kusahihisha au kufuta taarifa zako na kufunga akaunti. Baadhi ya kumbukumbu zinaweza kuhitajika kwa wajibu wa kisheria au kutatua mgogoro wa malipo.</p>
 <h3>7. Mawasiliano</h3><p>Kwa maswali au malalamiko, andika kwa tidatzsupport@gmail.com. Tutakujulisha masharti muhimu yakibadilika. Masharti haya hayaondoi haki zako chini ya sheria za Tanzania.</p>`;
+export const englishTerms = `<h2>Membership terms</h2><p>Digital Elites by Creative PRO’S · 24 December 2026</p>
+<h3>1. Our community</h3><p>We bring together tech founders and people who love technology. Share ideas, join live meetings and watch published recordings.</p>
+<h3>2. Your account</h3><p>Provide accurate information and use your own account. Keep your password safe. Do not share your account or meeting links. Report unfamiliar activity to us.</p>
+<h3>3. Membership fees</h3><p>Membership costs TSh 2,000 per month. Fees help us organise meetings and invite trainers. Registration is free. You choose when to renew. Check your expiry date on the dashboard. When membership expires, member chat and training are locked until you renew.</p><p>We will announce price changes before your next payment. Paid periods are unaffected. For duplicate charges, missing access or refund requests, email us your transaction reference for review. Never send your PIN.</p>
+<h3>4. Meetings and recordings</h3><p>Topics, times and trainers depend on the schedule. We will notify you before recording. If you speak or turn your camera on, your voice or image may appear in member recordings. You may keep both camera and microphone off. Do not distribute recordings or other people's work without permission.</p>
+<h3>5. Respect and safety</h3><p>No harassment, unsolicited advertising, fraud or disclosure of other people's private information. We may remove messages or suspend accounts for violations. Contact us to request a review.</p>
+<h3>6. Your information</h3><p>We use your name, email, messages, acceptance records and payment history to operate the community and resolve account issues. Members see your display name and messages. Google shares account details you authorise. Supabase and Vercel run the service. Snippe processes payments using the phone number you provide.</p><p>You may request access, correction, deletion or account closure. We may retain records required for legal obligations or payment disputes.</p>
+<h3>7. Contact</h3><p>Questions or complaints? Email tidatzsupport@gmail.com. We will notify you of material changes. These terms do not remove your rights under Tanzanian law.</p>`;

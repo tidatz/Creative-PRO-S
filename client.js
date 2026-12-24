@@ -1,4 +1,6 @@
-import {version,terms} from './terms.js';
+import { en, t, change, localize } from "./language.js";
+import { englishTerms } from "./terms.js";
+import { version, terms } from "./terms.js";
 import { welcome } from "./welcome.js";
 let leaveWelcome, sdk;
 import glyph from "./glyph.json";
@@ -48,7 +50,7 @@ const form = (k, body, label, cls = "") =>
   label +
   "</button></form>";
 const dt = (t) =>
-  new Date(t).toLocaleString("sw-TZ", {
+  new Date(t).toLocaleString(en ? "en-GB" : "sw-TZ", {
     timeZone: "Africa/Dar_es_Salaam",
     day: "numeric",
     month: "short",
@@ -80,10 +82,11 @@ const tabs = [
   ["pay", "wallet", "Malipo"],
   ["me", "person", "Wasifu"],
 ];
+const translateNotice = t;
 function notice(t) {
   clearTimeout(timer);
   toast.hidden = false;
-  toast.textContent = t;
+  toast.textContent = translateNotice(t);
   timer = setTimeout(() => (toast.hidden = true), 5500);
 }
 function fail(e) {
@@ -123,41 +126,78 @@ function cover(t) {
     "</div>"
   );
 }
-const agreement=()=>`<div class="agreement"><label><input type="checkbox" required name="terms" value="${version}"> Nimesoma na kukubali</label> ${btn('terms','masharti ya uanachama','clear')}</div>`;
-const googleButton=()=>btn('google','<strong>G</strong> Endelea kwa Google','wide google');
-function showDialog(html){
- const dialog=document.createElement('dialog');
- dialog.innerHTML=html+btn('close','Funga','wide soft');
- dialog.querySelector('[data-action=close]').onclick=()=>dialog.close();
- dialog.onclose=()=>dialog.remove();
- document.body.append(dialog);dialog.showModal();dialog.scrollTop=0;
- return dialog;
+const agreement = () =>
+  `<div class="agreement"><label><input type="checkbox" required name="terms" value="${version}"> Nimesoma na kukubali</label> ${btn("terms", "masharti ya uanachama", "clear")}</div>`;
+const googleButton = () =>
+  btn("google", "<strong>G</strong> Endelea kwa Google", "wide google");
+function showDialog(html) {
+  const dialog = document.createElement("dialog");
+  dialog.innerHTML = html + btn("close", "Funga", "wide soft");
+  dialog.querySelector("[data-action=close]").onclick = () => dialog.close();
+  dialog.onclose = () => dialog.remove();
+  localize(dialog);
+  document.body.append(dialog);
+  dialog.showModal();
+  dialog.scrollTop = 0;
+  return dialog;
 }
-async function google(){
- if(screen==='register'&&!$('input[name=terms]').checked)return notice("Soma na ukubali masharti kabla ya kujisajili.");
- const r=await fetch(PUBLIC_URL+'/auth/v1/settings',{headers:{apikey:PUBLIC_KEY}});
- if(!r.ok)throw Error('settings');
- if(!(await r.json()).external?.google)return notice('Google bado haijawashwa. Tumia barua pepe kwa sasa.');
- if(screen==='login'){
-  const dialog=showDialog('<h2>Endelea kwa Google</h2><p>Kama huna akaunti, Google itaanza usajili wako.</p>'+agreement()+btn('proceed','Endelea kwa Google'));
-  dialog.querySelector('[data-action=proceed]').onclick=()=>{
-   if(!dialog.querySelector('input').reportValidity())return;
-   dialog.close();run('oauth');
-  };
-  dialog.querySelector('[data-action=terms]').onclick=()=>showDialog(terms);
- }else await oauth();
+async function google() {
+  if (screen === "register" && !$("input[name=terms]").checked)
+    return notice("Soma na ukubali masharti kabla ya kujisajili.");
+  const r = await fetch(PUBLIC_URL + "/auth/v1/settings", {
+    headers: { apikey: PUBLIC_KEY },
+  });
+  if (!r.ok) throw Error("settings");
+  if (!(await r.json()).external?.google)
+    return notice("Google bado haijawashwa. Tumia barua pepe kwa sasa.");
+  if (screen === "login") {
+    const dialog = showDialog(
+      "<h2>Endelea kwa Google</h2><p>Kama huna akaunti, Google itaanza usajili wako.</p>" +
+        agreement() +
+        btn("proceed", "Endelea kwa Google"),
+    );
+    dialog.querySelector("[data-action=proceed]").onclick = () => {
+      if (!dialog.querySelector("input").reportValidity()) return;
+      dialog.close();
+      run("oauth");
+    };
+    dialog.querySelector("[data-action=terms]").onclick = () =>
+      showDialog(en ? englishTerms : terms);
+  } else await oauth();
 }
-const native=location.hostname==='creativepros.invalid';
-async function oauth(){
- await ensureClient();
- const pkce=window.DEClient(PUBLIC_URL,PUBLIC_KEY,{auth:{flowType:"pkce",detectSessionInUrl:false,autoRefreshToken:false}});const {data,error}=await pkce.auth.signInWithOAuth({provider:'google',options:{redirectTo:native?'tz.digitalelites.community://auth/callback':SITE+'/',skipBrowserRedirect:true}});
- if(error)throw error;
- localStorage.setItem('de:oauth',version);
- location.assign(data.url);
+const native = location.hostname === "creativepros.invalid";
+async function oauth() {
+  await ensureClient();
+  const pkce = window.DEClient(PUBLIC_URL, PUBLIC_KEY, {
+    auth: {
+      flowType: "pkce",
+      detectSessionInUrl: false,
+      autoRefreshToken: false,
+    },
+  });
+  const { data, error } = await pkce.auth.signInWithOAuth({
+    provider: "google",
+    options: {
+      redirectTo: native
+        ? "tz.digitalelites.community://auth/callback"
+        : SITE + "/",
+      skipBrowserRedirect: true,
+    },
+  });
+  if (error) throw error;
+  localStorage.setItem("de:oauth", version);
+  location.assign(data.url);
 }
-window.receiveCode=async code=>{
- if(!native||localStorage.getItem('de:oauth')!==version)return;
- try{await ensureClient();const {error}=await db.auth.exchangeCodeForSession(code);if(error)throw error;await init()}catch(e){fail(e)}
+window.receiveCode = async (code) => {
+  if (!native || localStorage.getItem("de:oauth") !== version) return;
+  try {
+    await ensureClient();
+    const { error } = await db.auth.exchangeCodeForSession(code);
+    if (error) throw error;
+    await init();
+  } catch (e) {
+    fail(e);
+  }
 };
 function auth() {
   if (screen === "forgot")
@@ -168,7 +208,7 @@ function auth() {
       "</section>"
     );
   const reg = screen === "register";
-  return `<section class="sign"><div class="photo ${reg ? "join" : "login"}"></div><div class="fields"><h1>${reg ? "Fungua akaunti" : "Karibu tena"}</h1>${googleButton()}<p class="divider">au kwa barua pepe</p>${form(screen, (reg ? input("name", "Jina kamili", "text", "", 'placeholder="Jina lako" required minlength=2 maxlength=60 autocomplete=name') : "") + input("email", "Barua pepe", "email", "", 'required placeholder="Barua pepe" autocomplete=email') + input("password", "Nenosiri", "password", "", 'required minlength=8 placeholder="Angalau herufi 8" autocomplete=' + (reg ? "new-password" : "current-password")) + (reg ? input("confirm", "Thibitisha nenosiri", "password", "", 'required placeholder="Rudia nenosiri" autocomplete=new-password') : "") + '<div class="line">' + btn("eye", "Onyesha nenosiri", "clear eye") + (reg ? "" : btn("forgot", "Umesahau nenosiri?", "clear eye")) + "</div>" + (reg ? agreement() : ""), reg ? "Jisajili" : "Ingia")}<div class="switch">${reg ? "Una akaunti?" : "Huna akaunti?"} ${btn(reg ? "login" : "register", reg ? "Ingia" : "Jisajili", "clear")}</div></div></section>`;
+  return `<section class="sign"><div class="photo ${reg ? "join" : "login"}"></div><div class="fields"><h1>${reg ? "Fungua akaunti" : "Karibu tena"}</h1>${googleButton()}<p class="divider">au kwa barua pepe</p>${form(screen, (reg ? input("name", "Jina kamili", "text", "", 'placeholder="Jina lako" required minlength=2 maxlength=60 autocomplete=name') : "") + input("email", "Barua pepe", "email", "", 'required placeholder="Barua pepe" autocomplete=email') + input("password", "Nenosiri", "password", "", 'required minlength=8 placeholder="Angalau herufi 8" autocomplete=' + (reg ? "new-password" : "current-password")) + (reg ? input("confirm", "Thibitisha nenosiri", "password", "", 'required placeholder="Rudia nenosiri" autocomplete=new-password') : "") + '<div class="line">' + "" + (reg ? "" : btn("forgot", "Umesahau nenosiri?", "clear eye")) + "</div>" + (reg ? agreement() : ""), reg ? "Jisajili" : "Ingia")}<div class="switch">${reg ? "Una akaunti?" : "Huna akaunti?"} ${btn(reg ? "login" : "register", reg ? "Ingia" : "Jisajili", "clear")}</div></div></section>`;
 }
 function filters(kind) {
   return (
@@ -214,10 +254,10 @@ function members() {
           esc(m.id.slice(0, 8)) +
           " · " +
           (m.admin
-            ? "Msimamizi"
+            ? t("Msimamizi")
             : m.expires
               ? dt(m.expires)
-              : "Bado hajalipa") +
+              : t("Bado hajalipa")) +
           '</small></div><span class="badge ' +
           (status === "Hai" ? "yes" : "") +
           '">' +
@@ -247,7 +287,7 @@ function stats() {
     d.setUTCDate(1);
     d.setUTCMonth(d.getUTCMonth() + i - 5);
     return [
-      d.toLocaleDateString("sw-TZ", { month: "short" }),
+      d.toLocaleDateString(en ? "en-GB" : "sw-TZ", { month: "short" }),
       paid.filter(
         (p) =>
           month(Date.parse(p.reviewed || p.sent)) ===
@@ -257,7 +297,8 @@ function stats() {
   });
 
   return (
-    '<h1>Muhtasari wa jamii</h1><section class="stats">' +
+    "<h1>Muhtasari wa jamii</h1>" +
+    '<section class="stats">' +
     [
       ["people-outline", "Wanachama", m.length],
       [
@@ -282,15 +323,13 @@ function stats() {
           "</strong></article>",
       )
       .join("") +
-    "</section><article><h3>Malipo yaliyothibitishwa</h3>" +
+    "</section><div class=shortcuts>" +
+    btn("members", ic("people-outline") + "Wanachama", "soft") +
+    btn("ledger", ic("wallet") + "Malipo", "soft") +
+    btn("new", "+ " + (en ? "Session" : "Kipindi")) +
+    "</div><article><h3>Malipo yaliyothibitishwa</h3>" +
     trend(counts) +
-    "</article>" +
-    tile(
-      "members",
-      "people-outline",
-      "Wanachama",
-      "Tafuta kwa jina au mwanzo wa ID",
-    )
+    "</article>"
   );
 }
 const badge = (x) =>
@@ -301,7 +340,7 @@ const badge = (x) =>
   "</span>";
 function session(s, admin = false) {
   const url = s.url && /^https:\/\//i.test(s.url) ? s.url : null;
-  return `<article data-item="${topic(s.title)}" class="course">${cover(s.title)}<small>${s.replay ? "REKODI" : Date.parse(s.starts) > Date.now() ? "KIPINDI KIJACHO" : "KIPINDI"} · ${dt(s.starts)} EAT</small><h2>${esc(s.title)}</h2>${url ? '<a class="wide" rel="noopener noreferrer" href="' + esc(url) + '">' + ic("play-circle") + (s.replay ? "Tazama rekodi" : "Fungua kiungo cha kipindi") + "</a>" : btn("pay", "Lipia ili ufungue", "wide soft")}${admin ? btn("edit:" + s.id, "Hariri", "clear") + btn("remove:" + s.id, "Ondoa", "clear") : ""}</article>`;
+  return `<article data-item="${topic(s.title)}" class="course">${cover(s.title)}<small>${s.replay ? (en ? "RECORDING" : "REKODI") : Date.parse(s.starts) > Date.now() ? (en ? "UPCOMING" : "KIPINDI KIJACHO") : en ? "SESSION" : "KIPINDI"} · ${dt(s.starts)} EAT</small><h2>${esc(s.title)}</h2>${url ? '<a class="wide" rel="noopener noreferrer" href="' + esc(url) + '">' + ic("play-circle") + (s.replay ? "Tazama rekodi" : "Fungua kiungo cha kipindi") + "</a>" : btn("pay", "Lipia ili ufungue", "wide soft")}${admin ? btn("edit:" + s.id, "Hariri", "clear") + btn("remove:" + s.id, "Ondoa", "clear") : ""}</article>`;
 }
 function dashboard() {
   const { me, active, recipient } = state,
@@ -310,7 +349,7 @@ function dashboard() {
     mine = payments.filter((p) => p.member === user.id),
     pending = mine.some((p) => p.status === "Inasubiri");
   const until = me.expires
-    ? "Hadi " + dt(me.expires) + " EAT"
+    ? (en ? "Until " : "Hadi ") + dt(me.expires) + " EAT"
     : me.admin
       ? "Msimamizi"
       : "TSh 2,000 kwa mwezi";
@@ -321,11 +360,20 @@ function dashboard() {
       : me.expires
         ? "Muda wako umeisha"
         : "Lipia uanachama";
-  const up = sessions.filter((s) => !s.replay).reverse(),
+  const up = sessions
+      .filter((s) => !s.replay)
+      .sort((a, b) => Date.parse(a.starts) - Date.parse(b.starts)),
     old = sessions.filter((s) => s.replay);
-  const next = up.find((s) => Date.parse(s.starts) >= Date.now() - 7200000);
+  const now = Date.now();
+  const next =
+    up
+      .filter(
+        (s) =>
+          Date.parse(s.starts) <= now && Date.parse(s.starts) > now - 7200000,
+      )
+      .pop() || up.find((s) => Date.parse(s.starts) > now);
   const list = (p) =>
-    '<article><div class="line"><b>' +
+    '<article><div class="line"><b translate="no">' +
     esc(p.name) +
     '</b><span class="badge">' +
     p.status +
@@ -349,7 +397,7 @@ function dashboard() {
             tile(
               "sessions",
               "calendar-outline",
-              esc(x.title),
+              '<span translate="no">' + esc(x.title) + "</span>",
               dt(x.starts) + " EAT",
             ),
           )
@@ -358,12 +406,16 @@ function dashboard() {
         (mine.slice(0, 3).map(list).join("") || "<p>Hakuna malipo bado.</p>")
       );
     case "home":
-      return `<h1>Karibu, ${esc(me.name.trim().split(" ")[0])}!</h1><div class="panels"><article><h3>${ic("checkmark-circle-outline")}Uanachama wako</h3><strong class="status">${active ? "Hai" : pending ? "Inasubiri" : "Haujaanza"}</strong><p>${until}</p>${btn("pay", active ? "Angalia malipo" : access)}</article><article class="next"><h3>${ic("videocam-outline")}Kipindi kijacho</h3><h2>${next ? esc(next.title) : "Ratiba mpya itaonekana hapa"}</h2><p>${next ? dt(next.starts) + " EAT" : "Unaweza kutafuta rekodi za awali."}</p>${btn(next ? "sessions" : "replays", next ? "Angalia ratiba" : "Tazama rekodi")}</article></div><div class="line"><h2>Masomo ya karibuni</h2>${btn("replays", "Yote →", "clear")}</div><section class="grid">${
-        old
-          .slice(0, 3)
-          .map((s) => session(s))
-          .join("") || "<p>Hakuna rekodi bado.</p>"
-      }</section>${tile("chat", "chatbubbles-outline", "Gumzo la jamii", "Uliza swali au shiriki kazi yako")}`;
+      return (
+        `<div class="eyebrow">${en ? "Member dashboard" : "Dashibodi ya mwanachama"}</div><h1>${en ? "Welcome" : "Karibu"}, ${esc(me.name.trim().split(" ")[0])}!</h1>
+        <div class="panels"><article class="passcard">` +
+        `<h3>${ic("checkmark-circle-outline")}Uanachama wako</h3><strong class="status">${active ? "Hai" : pending ? "Inasubiri" : me.expires ? "Imeisha" : "Haujaanza"}</strong><p>${until}</p>${btn("pay", active ? "Angalia malipo" : access)}</article><article class="next livecard"><h3>${ic("videocam-outline")}${next && Date.parse(next.starts) <= Date.now() ? (en ? "Live session" : "Kipindi cha moja kwa moja") : "Kipindi kijacho"}</h3><h2 translate="${next ? "no" : "yes"}">${next ? esc(next.title) : "Ratiba mpya itaonekana hapa"}</h2><p>${next ? dt(next.starts) + " EAT" : "Unaweza kutafuta rekodi za awali."}</p>${next?.url && /^https:\/\//i.test(next.url) && Date.parse(next.starts) <= Date.now() ? '<a class="wide" rel="noopener noreferrer" href="' + esc(next.url) + '">Fungua kiungo cha kipindi</a>' : btn(next ? "sessions" : "replays", next ? "Angalia ratiba" : "Tazama rekodi")}</article></div>${tile("chat", "chatbubbles-outline", "Gumzo la jamii", "Uliza swali au shiriki kazi yako")}<div class="line"><h2>Masomo ya karibuni</h2>${btn("replays", "Yote →", "clear")}</div><section class="grid">${
+          old
+            .slice(0, 3)
+            .map((s) => session(s))
+            .join("") || "<p>Hakuna rekodi bado.</p>"
+        }</section>`
+      );
     case "members":
       if (me.admin) return members();
       break;
@@ -435,7 +487,9 @@ function dashboard() {
       );
     case "me":
       return (
-        "<h1>Wasifu</h1>"+btn("terms","Masharti ya uanachama","clear")+"<p>" +
+        "<h1>Wasifu</h1>" +
+        btn("terms", "Masharti ya uanachama", "clear") +
+        "<p>" +
         esc(user.email) +
         "</p>" +
         tile("pay", "wallet", access, until) +
@@ -464,17 +518,27 @@ function dashboard() {
       if (me.admin) {
         const waiting = payments.filter((p) => p.status === "Inasubiri");
         return (
+          '<div class="eyebrow">' +
+          (en ? "Admin dashboard" : "Dashibodi ya msimamizi") +
+          "</div>" +
           stats() +
-          "<h2>Malipo yanayosubiri</h2><p>Snippe ikithibitisha malipo, muda utaongezeka moja kwa moja.</p>" +
+          '<h2 id="ledger">' +
+          (en ? "Pending payments" : "Malipo yanayosubiri") +
+          " (" +
+          waiting.length +
+          ")</h2><p>Snippe ikithibitisha malipo, muda utaongezeka moja kwa moja.</p>" +
           (waiting.map(list).join("") || "Hakuna ombi jipya.") +
-          "<details><summary>Historia ya maombi</summary>" +
+          "<details id=history><summary>Historia ya maombi</summary>" +
           payments
             .filter((p) => p.status !== "Inasubiri")
             .map(list)
             .join("") +
           "</details><h2>Vipindi</h2>" +
           btn("new", "Ongeza kipindi") +
-          sessions.map((s) => session(s, true)).join("")
+          '<section class="grid">' +
+          (sessions.map((s) => session(s, true)).join("") ||
+            "<p>Hakuna vipindi kwenye sehemu hii bado.</p>") +
+          "</section>"
         );
       }
       break;
@@ -527,7 +591,7 @@ async function messages() {
     .limit(100);
   if (!node.isConnected) return;
   if (error) {
-    node.textContent = "Imeshindikana kupata ujumbe.";
+    node.textContent = t("Imeshindikana kupata ujumbe.");
     return;
   }
   const bottom = innerHeight + scrollY >= document.body.scrollHeight - 160;
@@ -545,10 +609,11 @@ async function messages() {
           "<small>" +
           dt(m.sent) +
           "</small>" +
-          (state.me.admin ? btn("moderate:" + m.id, "Ondoa", "clear") : "") +
+          (state.me.admin ? btn("moderate:" + m.id, t("Ondoa"), "clear") : "") +
           "</div>",
       )
       .join("") || "<article>Anzisha mazungumzo kwa kuuliza swali.</article>";
+  localize(node);
   if (bottom) scrollTo(0, document.body.scrollHeight);
 }
 function search() {
@@ -565,7 +630,73 @@ function search() {
 main.oninput = (e) => {
   if (e.target.type === "search") search();
 };
+const languageButton = () =>
+  btn("language", en ? "Kiswahili" : "English", "clear lang");
 function render() {
+  document.documentElement.lang = en ? "en" : "sw";
+  $(".wait").setAttribute("aria-label", en ? "Loading" : "Inapakia");
+  draw();
+  const head = main.querySelector(".identity,header");
+  if (head) head.insertAdjacentHTML("beforeend", languageButton());
+  else main.insertAdjacentHTML("afterbegin", languageButton());
+  main.querySelectorAll("input[type=password]").forEach((field) => {
+    const box = document.createElement("div");
+    box.className = "secret";
+    field.replaceWith(box);
+    box.append(field);
+    box.insertAdjacentHTML(
+      "beforeend",
+      btn("peek", ic("eye-outline"), "clear peek"),
+    );
+    const eye = box.lastElementChild;
+    function refresh() {
+      const open = field.type === "text";
+      eye.setAttribute("aria-pressed", open);
+      eye.setAttribute(
+        "aria-label",
+        en
+          ? open
+            ? "Hide password"
+            : "Show password"
+          : open
+            ? "Ficha nenosiri"
+            : "Onyesha nenosiri",
+      );
+    }
+    eye.onclick = (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      field.type = field.type === "password" ? "text" : "password";
+      refresh();
+    };
+    refresh();
+  });
+  localize(main);
+}
+function switchLanguage() {
+  const y = scrollY,
+    page = main.querySelector(".story")?.dataset.page;
+  const saved = Array.from(main.querySelectorAll("input,select"), (x) => [
+    x.value,
+    x.checked,
+  ]);
+  const current = main.dataset.filter;
+  change();
+  render();
+  main.querySelectorAll("input,select").forEach((x, i) => {
+    if (saved[i]) {
+      x.value = saved[i][0];
+      if (x.type === "checkbox") x.checked = saved[i][1];
+    }
+  });
+  if (page != null) main.querySelectorAll(".step")[Number(page)].click();
+  if ($("input[type=search]")) {
+    if (current) act("find:" + current);
+    search();
+  }
+  scrollTo(0, y);
+}
+function draw() {
   leaveWelcome?.();
   leaveWelcome = null;
   if (screen === "welcome" && !state?.me && !user) {
@@ -676,8 +807,9 @@ async function sync(op = "read", data = {}, dest = screen) {
   const current = epoch;
   const next = await rpc(op, data);
   if (current !== epoch) return;
+  const stateBefore = state?.me;
   state = next;
-  screen = dest;
+  screen = dest === "home" && next.me?.admin && !stateBefore ? "admin" : dest;
   render();
 }
 async function init() {
@@ -689,24 +821,35 @@ async function init() {
   if (user) {
     try {
       await sync("read", {}, "home");
-      const ok=user.user_metadata?.de_terms===version || (user.app_metadata?.provider==="google" && localStorage.getItem("de:oauth")===version);
+      const ok =
+        user.user_metadata?.de_terms === version ||
+        (user.app_metadata?.provider === "google" &&
+          localStorage.getItem("de:oauth") === version);
       localStorage.removeItem("de:oauth");
-      const name=user.user_metadata?.name?.trim();
-      if(state?.join && ok && name?.length>=2 && name.length<=60)await sync("join",{name,terms:version},"home");
+      const name = user.user_metadata?.name?.trim();
+      if (state?.join && ok && name?.length >= 2 && name.length <= 60)
+        await sync("join", { name, terms: version }, "home");
     } catch (e) {
       main.innerHTML =
         "<h2>Hatukupata taarifa zako.</h2>" +
         btn("retry", "Jaribu tena") +
         btn("logout", "Toka", "clear");
+      localize(main);
       throw e;
     }
   } else render();
 }
 async function act(k, d, el) {
- if(k==="terms")return showDialog(terms);
- if(k==="google")return google();
- if(k==="oauth")return oauth();
- if(d && ["register","join"].includes(k) && d.terms!==version)return notice("Kubali masharti ya uanachama kwanza.");
+  if (k === "ledger") {
+    document.getElementById("history").open = true;
+    document.getElementById("ledger")?.scrollIntoView();
+    return;
+  }
+  if (k === "terms") return showDialog(en ? englishTerms : terms);
+  if (k === "google") return google();
+  if (k === "oauth") return oauth();
+  if (d && ["register", "join"].includes(k) && d.terms !== version)
+    return notice("Kubali masharti ya uanachama kwanza.");
   if (k === "forgot") {
     if (!d) {
       screen = "forgot";
@@ -732,16 +875,6 @@ async function act(k, d, el) {
     if (user && state?.me) screen = "home";
     else screen = "welcome";
     return render();
-  }
-  if (k === "eye") {
-    let f = main.querySelector("[name=password]");
-    let type = f.type === "password" ? "text" : "password";
-    main
-      .querySelectorAll("[name=password],[name=confirm]")
-      .forEach((x) => (x.type = type));
-    $(".eye").textContent =
-      type === "text" ? "Ficha nenosiri" : "Onyesha nenosiri";
-    return;
   }
   if (k.startsWith("find:")) {
     const v = k.slice(5);
@@ -773,7 +906,10 @@ async function act(k, d, el) {
       k === "register"
         ? await db.auth.signUp({
             ...arg,
-            options: { emailRedirectTo: SITE, data: { name: d.name.trim(), de_terms:version } },
+            options: {
+              emailRedirectTo: SITE,
+              data: { name: d.name.trim(), de_terms: version },
+            },
           })
         : await db.auth.signInWithPassword(arg);
     if (res.error) throw res.error;
@@ -801,7 +937,16 @@ async function act(k, d, el) {
       d.phone = d.phone.replace(/[ +()-]/g, "").replace(/^0/, "255");
       if (!/^255[67]\d{8}$/.test(d.phone))
         return notice("Kagua namba yako ya simu.");
-      if (!confirm("Tuma ombi la TSh 2,000 kwa " + d.phone + "?")) return;
+      if (
+        !confirm(
+          (en
+            ? "Send a TSh 2,000 request to "
+            : "Tuma ombi la TSh 2,000 kwa ") +
+            d.phone +
+            "?",
+        )
+      )
+        return;
     }
     const session = (await db.auth.getSession()).data.session;
     const res = await fetch(endpoint, {
@@ -847,7 +992,7 @@ async function act(k, d, el) {
   const [op, num] = k.split(":"),
     id = Number(num);
   if (["remove", "moderate"].includes(op)) {
-    if (confirm("Ondoa taarifa hii?")) await sync(op, { id });
+    if (confirm(t("Ondoa taarifa hii?"))) await sync(op, { id });
     return;
   }
   if (k === "new" || op === "edit") {
@@ -888,6 +1033,10 @@ async function run(...args) {
 }
 main.onclick = (e) => {
   const b = e.target.closest("[data-action]");
+  if (b?.dataset.action === "language") {
+    if (!busy) switchLanguage();
+    return;
+  }
   if (b) run(b.dataset.action);
 };
 main.onsubmit = (e) => {
@@ -899,7 +1048,11 @@ main.onsubmit = (e) => {
   );
 };
 window.goBack = () => {
-  const modal=Array.from(document.querySelectorAll("dialog")).pop();if(modal){modal.close();return true}
+  const modal = Array.from(document.querySelectorAll("dialog")).pop();
+  if (modal) {
+    modal.close();
+    return true;
+  }
   if (busy) return true;
   if (screen === "welcome" || screen === "home" || state?.join) return false;
   screen = user ? (screen === "editor" ? "admin" : "home") : "welcome";
@@ -970,7 +1123,10 @@ async function ensureClient() {
   await sdk;
   if (db) return;
   db = window.DEClient(PUBLIC_URL, PUBLIC_KEY, {
-    auth: { flowType: location.search.includes("code=") ? "pkce":"implicit", detectSessionInUrl: location.origin === SITE },
+    auth: {
+      flowType: location.search.includes("code=") ? "pkce" : "implicit",
+      detectSessionInUrl: location.origin === SITE,
+    },
   });
   db.auth.onAuthStateChange((event) => {
     if (event === "PASSWORD_RECOVERY") {

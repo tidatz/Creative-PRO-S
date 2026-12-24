@@ -1,9 +1,41 @@
-const slides = [
- ["Jamii ya", "watu wa tech.", "Kutana na waanzilishi wa kampuni za teknolojia na watu wanaopenda tech. Badilishaneni mawazo na uzoefu."],
- ["Jifunze na", "wakufunzi.", "Ada zetu za kila mwezi hutuwezesha kualika wakufunzi mbalimbali. Jiunge na mikutano ya moja kwa moja na uulize maswali."],
- ["Ulikosa", "mkutano?", "Rekodi za mafunzo yaliyopita zinapatikana hapa. Chagua mada unayotaka na utazame wakati unaokufaa."]
+import { en } from "./language.js";
+const sw = [
+  [
+    "Jamii ya",
+    "watu wa tech.",
+    "Kutana na waanzilishi wa kampuni za teknolojia na watu wanaopenda tech. Badilishaneni mawazo na uzoefu.",
+  ],
+  [
+    "Jifunze na",
+    "wakufunzi.",
+    "Ada zetu za kila mwezi hutuwezesha kualika wakufunzi mbalimbali. Jiunge na mikutano ya moja kwa moja na uulize maswali.",
+  ],
+  [
+    "Ulikosa",
+    "mkutano?",
+    "Rekodi za mafunzo yaliyopita zinapatikana hapa. Chagua mada unayotaka na utazame wakati unaokufaa.",
+  ],
 ];
 export function welcome(root, brand) {
+  const slides = en
+    ? [
+        [
+          "Your tech",
+          "community.",
+          "Meet tech founders and fellow enthusiasts. Share what you're building and learn from each other.",
+        ],
+        [
+          "Learn together,",
+          "live.",
+          "Your monthly fee helps us invite guest trainers. Join live sessions and ask your questions.",
+        ],
+        [
+          "Missed a",
+          "meeting?",
+          "Browse recordings of past training sessions and catch up whenever you have time.",
+        ],
+      ]
+    : sw;
   let page = 0,
     clock,
     paused = matchMedia("(prefers-reduced-motion: reduce)").matches,
@@ -12,11 +44,11 @@ export function welcome(root, brand) {
   const on = (target, type, handler) =>
     target.addEventListener(type, handler, { signal: ac.signal });
   root.className = "welcome";
-  root.innerHTML = `<section class="story" aria-label="Karibu Digital Elites">
+  root.innerHTML = `<section class="story" aria-label="Digital Elites">
  <div class="identity">${brand.replace("<button", "<div").replace("</button>", "</div>").replace('data-action="start"', "")}</div>
- <div class="swipe"><div class="art"><div class="portraits">${[3184291,3184298,5905709].map((n,i)=>`<img draggable="false" alt="" fetchpriority="${i?'low':'high'}" src="p${n}.webp">`).join('')}</div></div>
+ <div class="swipe"><div class="art"><div class="portraits">${[3184291, 3184298, 5905709].map((n, i) => `<img draggable="false" alt="" fetchpriority="${i ? "low" : "high"}" src="p${n}.webp">`).join("")}</div></div>
  <div class="caption">${slides.map(([a, b, c], i) => `<div class="scene" aria-hidden="${i !== 0}"><h1>${a}<br><em>${b}</em></h1><p>${c}</p></div>`).join("")}</div></div>
- <div class="steps">${slides.map((s, i) => `<button class="clear step" aria-label="Slaidi ${i + 1}"><span></span></button>`).join("")}</div>
+ <div class="steps">${slides.map((s, i) => `<button class="clear step" aria-label="${en ? "Slide" : "Slaidi"} ${i + 1}"><span></span></button>`).join("")}</div>
  <div class="actions"><button class="soft" data-action="login">Ingia</button><button data-action="register">Jisajili <span aria-hidden="true">→</span></button></div></section>`;
   const get = (s) => root.querySelector(s),
     all = (s) => root.querySelectorAll(s);
