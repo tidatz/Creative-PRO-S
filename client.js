@@ -409,6 +409,26 @@ let chosen,
   originScreen = "sessions",
   detachPlayer,
   queue = Promise.resolve();
+const playbackRates = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
+function playbackPreference(key, fallback) {
+  try { return localStorage.getItem("de:" + key) ?? fallback; }
+  catch { return fallback; }
+}
+function savePlaybackPreference(key, value) {
+  try { localStorage.setItem("de:" + key, String(value)); } catch {}
+}
+let playbackRate = Number(playbackPreference("playbackRate", "1"));
+if (!playbackRates.includes(playbackRate)) playbackRate = 1;
+let playNext = playbackPreference("playNext", "0") === "1";
+let autoStartLesson = null;
+function playerTools(next) {
+  const pipLabel = tr("Picture-in-picture", "Picha ndani ya picha");
+  return `<div class="playerTools" aria-label="${tr("Playback settings", "Mipangilio ya video")}">
+    <label>${tr("Speed", "Kasi")} <select id="playbackRate" aria-label="${tr("Playback speed", "Kasi ya video")}">${playbackRates.map(rate => `<option value="${rate}" ${rate === playbackRate ? "selected" : ""}>${rate}×</option>`).join("")}</select></label>
+    ${next ? `<label><input type="checkbox" id="playNext" ${playNext ? "checked" : ""}> ${tr("Auto next", "Somo lifuatalo moja kwa moja")}</label>` : ""}
+    <button type="button" class="soft" id="pipToggle" hidden>${pipLabel}</button>
+  </div>`;
+}
 const record = (s) => state.viewing?.[s.id] || {};
 const keyOf = (s) => (s.series ? "s:" + s.series.toLowerCase() : "id:" + s.id);
 const partsOf = (s) =>
@@ -506,6 +526,7 @@ function details() {
  <div class="learn"><div class="lessonmain">
  <div class="screenbox">${can && s.video ? '<video playsinline controls preload="metadata"></video>' : image}</div>
  <div id="mediaHint" role="status">${can && s.video && p.seconds && !p.done ? tr("Resume at ", "Endelea kuanzia ") + clockTime(p.seconds) : ""}</div>
+ ${can && s.video ? playerTools(next) : ""}
  <div class="eyebrow" translate="no">${esc(s.series || tr("Recording", "Rekodi"))}</div>
  <h1 translate="no">${esc(s.title)}</h1>
  ${name ? `<div class="tutor"><b>${esc(Array.from(name)[0])}</b><div><small>${tr("Instructor", "Mkufunzi")}</small><strong translate="no">${esc(name)}</strong></div></div>` : ""}
@@ -553,6 +574,34 @@ async function player() {
     s = currentLesson();
   if (!v || !s) return;
   const hint = $("#mediaHint");
+  const next = partsOf(s)[partsOf(s).indexOf(s) + 1];
+  const startAutomatically = autoStartLesson === s.id;
+  autoStartLesson = null;
+  const speed = $("#playbackRate"),
+    autoNext = $("#playNext"),
+    pip = $("#pipToggle");
+  v.defaultPlaybackRate = v.playbackRate = playbackRate;
+  if (speed) speed.onchange = () => {
+    const rate = Number(speed.value);
+    if (!playbackRates.includes(rate)) return;
+    playbackRate = rate;
+    v.defaultPlaybackRate = v.playbackRate = rate;
+    savePlaybackPreference("playbackRate", rate);
+  };
+  if (autoNext) autoNext.onchange = () => {
+    playNext = autoNext.checked;
+    savePlaybackPreference("playNext", playNext ? "1" : "0");
+  };
+  if (pip && document.pictureInPictureEnabled && typeof v.requestPictureInPicture === "function") {
+    pip.hidden = false;
+    pip.disabled = true;
+    pip.onclick = async () => {
+      try {
+        if (document.pictureInPictureElement === v) await document.exitPictureInPicture();
+        else await v.requestPictureInPicture();
+      } catch { notice(tr("Picture-in-picture is unavailable on this device.", "Picha ndani ya picha haipatikani kwenye kifaa hiki.")); }
+    };
+  }
   let last = -1,
     ready = false;
   const save = (finish = false) => {
@@ -595,6 +644,11 @@ async function player() {
     if (p.seconds && !p.done && p.seconds < v.duration)
       v.currentTime = p.seconds;
     ready = true;
+    v.playbackRate = playbackRate;
+    if (pip && !pip.hidden) pip.disabled = false;
+    if (startAutomatically) v.play().catch(() => {
+      if (v.isConnected) hint.textContent = tr("Next lesson ready. Press play.", "Somo lifuatalo liko tayari. Bonyeza cheza.");
+    });
   };
   v.onplay = () => (hint.textContent = "");
   v.ontimeupdate = () => {
@@ -604,6 +658,12 @@ async function player() {
   v.onseeked = () => save();
   v.onended = () => {
     save(true);
+    if (playNext && next && screen === "course" && v.isConnected) {
+      autoStartLesson = next.video ? next.id : null;
+      chosen = next.id;
+      render();
+      return;
+    }
     render();
   };
   v.onerror = problem;
@@ -654,8 +714,9 @@ const fileState = new WeakMap();
 const unitLabel = (s) =>
   s.unit === "day" ? tr("Day", "Siku") : tr("Part", "Sehemu");
 function fileBox(key, title, img = false, path = "") {
-  return `<label class="uploadField">${title}<small>${img ? "JPG · PNG · WebP · 5 MB" : "MP4 · WebM · 50 MB"}</small>
+  return `<label class="uploadField">${title}<small>${img ? "JPG · PNG · WebP · 5 MiB" : "MP4 · WebM · 50 MiB"}</small>
  <input type="file" name="${key}" accept="${img ? "image/jpeg,image/png,image/webp" : "video/mp4,video/webm"}">
+ <small class="fileStatus" aria-live="polite"></small>
  ${img ? '<img class="poster" alt="" ' + (path ? 'data-cover="' + esc(path) + '"' : "hidden") + ">" : ""}</label>`;
 }
 function partRow(i, n) {
@@ -731,8 +792,28 @@ main.addEventListener("change", (e) => {
       updateNumbers();
     }
   }
-  if (!f) return;
-  if (e.target.name === "movie") {
+  if (e.target.type !== "file") return;
+  const status = e.target.parentElement.querySelector(".fileStatus");
+  if (!f) {
+    if (status) { status.textContent = ""; status.classList.remove("invalid"); }
+    return;
+  }
+  const movie = e.target.name === "movie";
+  const valid = f.size > 0 && f.size <= (movie ? 52428800 : 5242880) &&
+    (movie ? /^video\/(mp4|webm)$/ : /^image\/(jpeg|png|webp)$/).test(f.type);
+  if (status) {
+    status.classList.toggle("invalid", !valid);
+    status.textContent = valid
+      ? `${f.name} · ${(f.size / 1048576).toFixed(1)} MiB · ${tr("Ready", "Tayari")}`
+      : movie
+        ? tr("Choose MP4 or WebM up to 50 MiB, or use a secure HTTPS link.", "Chagua MP4 au WebM hadi MiB 50, au tumia kiungo salama cha HTTPS.")
+        : tr("Choose JPG, PNG or WebP up to 5 MiB.", "Chagua JPG, PNG au WebP hadi MiB 5.");
+  }
+  if (!valid) {
+    e.target.value = "";
+    return;
+  }
+  if (movie) {
     $("[name=replay]").value = "true";
     e.target.closest("fieldset").querySelector("[name=url]").value = "";
   }
@@ -1252,8 +1333,25 @@ const badge = (x) =>
   "</span>";
 function session(s, admin = false) {
   const url = s.url && /^https:\/\//i.test(s.url) ? s.url : null;
-  return `<article data-item="session" class="course">${s.cover ? '<img class="poster" loading="lazy" alt="" data-cover="' + esc(s.cover) + '">' : cover(s.title)}${s.series ? '<p class="sequence" translate="no">' + esc(s.series) + " · " + unitLabel(s) + " " + s.part + "</p>" : ""}<small>${s.replay ? (en ? "RECORDING" : "REKODI") : Date.parse(s.starts) > Date.now() ? (en ? "UPCOMING" : "KIPINDI KIJACHO") : en ? "SESSION" : "KIPINDI"} · ${dt(s.starts)} EAT</small><h2>${esc(s.title)}</h2>${s.video ? btn("watch:" + s.id, tr("Watch video", "Tazama video")) : url ? '<a class="wide" rel="noopener noreferrer" href="' + esc(url) + '">' + ic("play-circle") + (s.replay ? "Tazama rekodi" : "Fungua kiungo cha kipindi") + "</a>" : btn("pay", "Lipia ili ufungue", "wide soft")}${admin && s.series ? btn("append:" + s.id, "+ " + (s.unit === "day" ? tr("Add day", "Ongeza siku") : tr("Add part", "Ongeza sehemu")), "wide soft") : ""}${admin ? btn("edit:" + s.id, "Hariri", "clear") + btn("remove:" + s.id, "Ondoa", "clear") : ""}</article>`;
+  return `<article data-item="session" class="course">${s.cover ? '<img class="poster" loading="lazy" alt="" data-cover="' + esc(s.cover) + '">' : cover(s.title)}${s.series ? '<p class="sequence" translate="no">' + esc(s.series) + " · " + unitLabel(s) + " " + s.part + "</p>" : ""}<small>${s.replay ? (en ? "RECORDING" : "REKODI") : Date.parse(s.starts) > Date.now() ? (en ? "UPCOMING" : "KIPINDI KIJACHO") : en ? "SESSION" : "KIPINDI"} · ${dt(s.starts)} EAT</small><h2>${esc(s.title)}</h2>${s.video ? btn("watch:" + s.id, tr("Watch video", "Tazama video")) : url ? '<a class="wide" rel="noopener noreferrer" href="' + esc(url) + '">' + ic("play-circle") + (s.replay ? "Tazama rekodi" : "Fungua kiungo cha kipindi") + "</a>" : btn("pay", "Lipia ili ufungue", "wide soft")}${admin && s.series ? btn("append:" + s.id, "+ " + (s.unit === "day" ? tr("Add day", "Ongeza siku") : tr("Add part", "Ongeza sehemu")), "wide soft") : ""}${admin ? '<div class="cardActions">' + btn("edit:" + s.id, "Hariri", "clear") + btn("remove:" + s.id, "Ondoa", "clear dangerAction") + "</div>" : ""}</article>`;
 }
+function countdownLabel(target) {
+  const remaining = Math.max(0, Math.ceil((target - Date.now()) / 60000));
+  if (!remaining) return tr("Starting now", "Inaanza sasa");
+  const days = Math.floor(remaining / 1440), hours = Math.floor(remaining % 1440 / 60), minutes = remaining % 60;
+  return days ? tr(`${days}d ${hours}h left`, `Siku ${days}, saa ${hours} zimebaki`)
+    : hours ? tr(`${hours}h ${minutes}m left`, `Saa ${hours}, dakika ${minutes} zimebaki`)
+    : tr(`${minutes} min left`, `Dakika ${minutes} zimebaki`);
+}
+function refreshCountdowns() {
+  for (const element of main.querySelectorAll("[data-countdown]")) {
+    const due = Number(element.dataset.countdown);
+    if (Number.isFinite(due)) element.textContent = due > Date.now()
+      ? countdownLabel(due)
+      : element.dataset.kind === "membership" ? tr("Expiry reached", "Muda umeisha") : tr("Starting now", "Inaanza sasa");
+  }
+}
+setInterval(() => { if (!document.hidden) refreshCountdowns(); }, 30000);
 function dashboard() {
   const { me, active, recipient } = state,
     sessions = state.sessions || [],
@@ -1323,7 +1421,7 @@ function dashboard() {
       return (
         `<div class="eyebrow">${en ? "Member dashboard" : "Dashibodi ya mwanachama"}</div><h1>${en ? "Welcome" : "Karibu"}, ${esc(me.name.trim().split(" ")[0])}!</h1>
         ${continueTile(old)}<div class="panels"><article class="passcard ${active ? "valid" : "due"}">` +
-        `<h3>${ic("checkmark-circle-outline")}Uanachama wako</h3><strong class="status">${active ? "Hai" : pending ? "Inasubiri" : me.expires ? "Imeisha" : "Haujaanza"}</strong><p>${until}</p>${btn("pay", pending ? tr("Check payment", "Kagua malipo") : active ? "Angalia malipo" : tr("Pay TSh 2,000", "Lipa TSh 2,000"))}</article><article class="next livecard"><h3>${ic("videocam-outline")}${next && Date.parse(next.starts) <= Date.now() ? (en ? "Live session" : "Kipindi cha moja kwa moja") : "Kipindi kijacho"}</h3><h2 translate="${next ? "no" : "yes"}">${next ? esc(next.title) : "Ratiba mpya itaonekana hapa"}</h2><p>${next ? dt(next.starts) + " EAT" : "Unaweza kutafuta rekodi za awali."}</p>${next?.url && /^https:\/\//i.test(next.url) && Date.parse(next.starts) <= Date.now() ? '<a class="wide" rel="noopener noreferrer" href="' + esc(next.url) + '">Fungua kiungo cha kipindi</a>' : btn(next ? "sessions" : "replays", next ? "Angalia ratiba" : "Tazama rekodi")}</article></div>${tile("chat", "chatbubbles-outline", "Gumzo la jamii", "Uliza swali au shiriki kazi yako")}<div class="line"><h2>Masomo ya karibuni</h2>${btn("replays", "Yote →", "clear")}</div><section class="grid">${
+        `<h3>${ic("checkmark-circle-outline")}Uanachama wako</h3><strong class="status">${active ? "Hai" : pending ? "Inasubiri" : me.expires ? "Imeisha" : "Haujaanza"}</strong><p>${until}</p>${active && !me.admin && Date.parse(me.expires) > now ? `<span class="countdown" data-kind="membership" data-countdown="${Date.parse(me.expires)}">${countdownLabel(Date.parse(me.expires))}</span>` : ""}${btn("pay", pending ? tr("Check payment", "Kagua malipo") : active ? "Angalia malipo" : tr("Pay TSh 2,000", "Lipa TSh 2,000"))}</article><article class="next livecard"><h3>${ic("videocam-outline")}${next && Date.parse(next.starts) <= Date.now() ? (en ? "Live session" : "Kipindi cha moja kwa moja") : "Kipindi kijacho"}</h3><h2 translate="${next ? "no" : "yes"}">${next ? esc(next.title) : "Ratiba mpya itaonekana hapa"}</h2><p>${next ? dt(next.starts) + " EAT" : "Unaweza kutafuta rekodi za awali."}</p>${next && Date.parse(next.starts) > now ? `<span class="countdown" data-countdown="${Date.parse(next.starts)}">${countdownLabel(Date.parse(next.starts))}</span>` : ""}${next?.url && /^https:\/\//i.test(next.url) && Date.parse(next.starts) <= Date.now() ? '<a class="wide" rel="noopener noreferrer" href="' + esc(next.url) + '">Fungua kiungo cha kipindi</a>' : btn(next ? "sessions" : "replays", next ? "Angalia ratiba" : "Tazama rekodi")}</article></div>${tile("chat", "chatbubbles-outline", "Gumzo la jamii", "Uliza swali au shiriki kazi yako")}<div class="line"><h2>Masomo ya karibuni</h2>${btn("replays", "Yote →", "clear")}</div><section class="grid">${
           library(old, 3) || "<p>Hakuna rekodi bado.</p>"
         }</section>`
       );

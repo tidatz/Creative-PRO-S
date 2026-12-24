@@ -72,3 +72,12 @@ Test with npm test, node payment.test.cjs and, after build, a local Playwright C
  
 ## 3.8.1
 Android na web hutumia digital-elites.vercel.app kwa malipo. Ombi linalosubiri linakaguliwa bila kuanzisha malipo mapya. Ongeza https://digital-elites.vercel.app/ na tz.digitalelites.community://auth/callback kwenye Supabase Redirect URLs.
+
+## 3.9 preview — UI and video learning
+- Responsive member/admin dashboard, course grids, profile/security, checkout and course studio layout. Cards fit the available content width rather than forcing three columns beside the sidebar.
+- Private hosted video lessons now have playback speed (0.5×–2×), optional automatic next lesson and picture-in-picture when the browser supports it. Autoplay may require pressing play on the next lesson. Preferences are device-local.
+- Upcoming live session and membership expiry countdowns; localised English/Swahili text.
+- Immediate file type/size feedback in Course Studio; invalid files are cleared without erasing an existing HTTPS link.
+- Existing private media, access control, progress RPC and payment logic are unchanged. No migration is required.
+- This is a preview, not an Android APK release. Larger uploads, resolution transcoding, offline video, physical-device and production OAuth tests remain outstanding. Do not raise the 50 MiB upload limit without checking actual storage limits and costs.
+- Regression checks: npm test, node payment.test.cjs, and after a fixture build, DE_CHROMIUM=/path/to/chromium python tests/security_ui.py and tests/responsive_ui.py. All use synthetic accounts only; no real transactions.
