@@ -165,6 +165,16 @@ export function community({db,user,admin,t,esc,notice,fail,showDialog,dt,searchM
    banner.innerHTML=peers.length?'<div class="line"><strong>'+t("Live call","Simu inaendelea")+' · '+peers.length+'/6</strong><button data-chat="phone">'+t("Join","Jiunge")+'</button></div>':"";
   }catch(e){if(alive&&e.message==="inactive"){dispose();root.replaceChildren(t("Access expired","Muda wa uanachama umeisha"))}}
  }
+ async function relay(){
+  try{
+   const token=(await db.auth.getSession()).data.session?.access_token;
+   if(!token)return [];
+   const url=location.hostname==="creativepros.invalid"?"https://digital-elites.vercel.app/api/turn":"/api/turn";
+   const response=await fetch(url,{method:"POST",headers:{Authorization:"Bearer "+token},signal:AbortSignal.timeout(6000)});
+   if(response.ok)return (await response.json()).iceServers||[];
+  }catch{}
+  return [];
+ }
  async function handle(button){
   const [key,id,option]=button.dataset.chat.split(":"),m=rows.find(x=>String(x.id)===id);
   if(key==="search"){const f=q("#chatFilter");f.hidden=!f.hidden;f.value="";searchMessages();if(!f.hidden)f.focus();return}
@@ -182,7 +192,7 @@ export function community({db,user,admin,t,esc,notice,fail,showDialog,dt,searchM
   if(key==="phone"||key==="video"){
    if(starting||recording||call)return;
    starting=true;
-   try{call=await joinRoom(q("#room"),api,t,notice,key==="video",()=>alive,()=>{call=null;roomStatus()})}
+   try{call=await joinRoom(q("#room"),api,t,notice,key==="video",()=>alive,()=>{call=null;roomStatus()},navigator.mediaDevices,undefined,relay)}
    finally{starting=false}
    return;
   }
