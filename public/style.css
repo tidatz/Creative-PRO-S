@@ -1829,3 +1829,101 @@ progress::-webkit-progress-value {
     font-size: 24px;
   }
 }
+#publish {
+  max-width: 700px;
+  margin: auto;
+}
+#publish fieldset {
+  background: #161517;
+  margin-bottom: 18px;
+}
+#publish legend {
+  padding: 0 8px;
+}
+#publish .uploadField {
+  display: block;
+  background: #211d19;
+  border: 1px dashed #805126;
+  border-radius: 14px;
+  padding: 14px;
+  margin: 16px 0;
+}
+.uploadField small {
+  display: block;
+  font-weight: 400;
+  margin: 5px 0;
+}
+#publish input[type="file"] {
+  max-width: 100%;
+  padding: 6px;
+  background: none;
+  border: 0;
+}
+#publish input::file-selector-button {
+  background: #ffac38;
+  border: none;
+  border-radius: 10px;
+  padding: 11px;
+  font-weight: 700;
+  margin-right: 10px;
+}
+#transfer {
+  padding: 16px;
+  border: 1px solid #855128;
+  background: #241a11;
+  border-radius: 14px;
+  margin: 16px 0;
+}
+#transfer strong {
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+#publish .dropPart {
+  float: right;
+  color: #ff9b86;
+}
+.member .memberName {
+  color: white;
+  text-align: left;
+  padding: 0;
+  font-size: 16px;
+  justify-content: start;
+}
+dialog .role {
+  width: 100%;
+  margin: 12px 0;
+}
+dialog button.danger {
+  background: #592226;
+  color: #ffb6ac;
+  border: 1px solid #894743;
+  margin: 14px 0;
+}
+dialog button:disabled {
+  opacity: 0.45;
+}
+.chapter img {
+  width: 58px;
+  height: 44px;
+  object-fit: cover;
+  border-radius: 7px;
+}
+.openCourse {
+  cursor: pointer;
+}
+@media (max-width: 520px) {
+  .inside #publish {
+    padding: 0;
+    background: none;
+    border: none;
+  }
+  .studio {
+    padding: 13px;
+  }
+  .chapter:has(img) b {
+    display: none;
+  }
+}
+.artFallback{display:grid;place-items:center;background:radial-gradient(ellipse at top right,#8e411c,transparent 74%),linear-gradient(115deg,#1c1817,#25190e)}
+.artFallback i{color:#ffb84c;font-size:52px}
+.screenbox .artFallback{display:grid}

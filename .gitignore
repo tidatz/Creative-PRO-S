@@ -7,3 +7,4 @@ out/
 public/app.js
 *.log
 public/sdk.js
+public/uploader.js

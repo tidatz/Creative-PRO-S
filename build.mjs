@@ -31,3 +31,7 @@ await build({
   target: "chrome95",
   outfile: "public/sdk.js",
 });
+await build({
+ stdin:{contents:'import {Upload} from "tus-js-client"; window.DEUpload=Upload;',resolveDir:process.cwd()},
+ bundle:true,minify:true,target:'chrome95',outfile:'public/uploader.js'
+});

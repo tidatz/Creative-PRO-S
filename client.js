@@ -91,6 +91,20 @@ function notice(t) {
 }
 function fail(e) {
   let m = e.message || "";
+  if (m.includes("pending_payment"))
+    return notice(
+      tr(
+        "Resolve the pending payment before deletion.",
+        "Kamilisha uhakiki wa malipo kwanza.",
+      ),
+    );
+  if (m.includes("account_blocked"))
+    return notice(
+      tr(
+        "Account blocked. Contact support.",
+        "Akaunti imezuiwa. Wasiliana na msimamizi.",
+      ),
+    );
   notice(
     e.code === "23505"
       ? "Kumbukumbu imetumika au una ombi linalosubiri uhakiki."
@@ -109,22 +123,27 @@ function fail(e) {
 }
 async function rpc(op = "read", data = {}) {
   const r = await db.rpc("cp_app", { op, data });
+  if (r.data?.join && r.data?.returning && state?.me) {
+    state = null;
+    user = null;
+    screen = "login";
+    render();
+    db.auth.signOut({ scope: "local" }).catch(() => {});
+    throw Error("removed");
+  }
+  if (r.error?.message.includes("account_blocked")) {
+    state = null;
+    user = null;
+    screen = "login";
+    render();
+    db.auth.signOut({ scope: "local" }).catch(() => {});
+  }
   if (r.error) throw r.error;
   return r.data;
 }
 const brand = `<button type="button" class="brand" data-action="start"><span class="mark"></span><span>Digital <em>Elites</em><small>BY CREATIVE PRO’S</small></span></button>`;
-const photos = ["AI", "HTML", "Canva", "Python", "Excel", "CSS"];
-const topic = (t) =>
-  photos.find((x) => new RegExp("\\b" + x + "\\b", "i").test(t)) || "Tech";
-function cover(t) {
-  const n = photos.indexOf(topic(t));
-  return (
-    '<div class="cover ' +
-    (n < 0 ? "team" : "lesson l" + n) +
-    '">' +
-    ic("play-circle") +
-    "</div>"
-  );
+function cover() {
+  return '<div class="poster artFallback">' + ic("play-circle") + "</div>";
 }
 const agreement = () =>
   `<div class="agreement"><label><input type="checkbox" required name="terms" value="${version}"> Nimesoma na kukubali</label> ${btn("terms", "masharti ya uanachama", "clear")}</div>`;
@@ -290,7 +309,7 @@ function continueTile(items) {
         " · " +
         percent(list) +
         "%" +
-        (next.part ? " · " + tr("Part ", "Sehemu ") + next.part : ""),
+        (next.part ? " · " + unitLabel(next) + " " + next.part : ""),
     );
   }
   return "";
@@ -304,12 +323,12 @@ function library(items, limit = Infinity) {
       const list = partsOf(s),
         next = resumable(list),
         pct = percent(list),
-        art = list.find((x) => x.cover);
+        art = list.find((x) => x.course_cover) || list.find((x) => x.cover);
       const title = s.series || s.title,
         keywords = list
           .map((x) => x.title + " " + (x.instructor || ""))
           .join(" ");
-      return `<article class="course" data-item="${topic(title + " " + keywords)}" data-keywords="${esc(keywords)}">${art ? '<img alt="" class="poster" loading="lazy" data-cover="' + esc(art.cover) + '">' : cover(title)}
+      return `<article class="course openCourse" data-action="lesson:${next.id}" data-item="course" data-keywords="${esc(keywords)}">${art ? '<img alt="" class="poster" loading="lazy" data-cover="' + esc(art.course_cover || art.cover) + '">' : cover(title)}
  <small>${list.length} ${tr(list.length === 1 ? "lesson" : "lessons", "masomo")} · ${pct}%</small><h2 translate="no">${esc(title)}</h2>
  ${next.instructor ? '<p translate="no">' + esc(next.instructor) + "</p>" : ""}
  <progress value="${pct}" max="100"></progress>${btn("lesson:" + next.id, pct === 100 ? tr("Review course", "Rudia kozi") : pct ? tr("Continue watching", "Endelea kutazama") : tr("View course", "Fungua kozi"))}</article>`;
@@ -325,13 +344,13 @@ function details() {
     pct = percent(list),
     next = list[idx + 1];
   const name = s.instructor || list.find((x) => x.instructor)?.instructor;
-  const label = tr("Part", "Sehemu");
+  const label = unitLabel(s);
   const back = btn("courseBack", "‹ " + tr("Back", "Rudi"), "clear");
   const can = state.active && (s.video || s.url);
   const image = s.cover
     ? '<img alt="" class="poster" data-cover="' + esc(s.cover) + '">'
     : cover(s.title);
-  return `<section class="study"><div class="trail">${back}<span>${label} ${idx + 1} / ${list.length}</span></div>
+  return `<section class="study"><div class="trail">${back}<span>${label} ${s.part || idx + 1} / ${list.length}</span></div>
  <div class="learn"><div class="lessonmain">
  <div class="screenbox">${can && s.video ? '<video playsinline controls preload="metadata"></video>' : image}</div>
  <div id="mediaHint" role="status">${can && s.video && p.seconds && !p.done ? tr("Resume at ", "Endelea kuanzia ") + clockTime(p.seconds) : ""}</div>
@@ -339,9 +358,9 @@ function details() {
  <h1 translate="no">${esc(s.title)}</h1>
  ${name ? `<div class="tutor"><b>${esc(Array.from(name)[0])}</b><div><small>${tr("Instructor", "Mkufunzi")}</small><strong translate="no">${esc(name)}</strong></div></div>` : ""}
  ${!can ? btn("pay", "Lipia ili ufungue") : s.video ? "" : '<a class="wide" target="_blank" rel="noopener noreferrer" href="' + esc(s.url) + '">' + tr("Open external video", "Fungua video ya nje") + "</a><small>" + tr("Mark the lesson complete when you return.", "Ukirudi, weka alama kuwa umemaliza.") + "</small>"}
- ${can ? `<div class="learnActions">${btn("complete", p.done ? tr("✓ Completed", "✓ Imekamilika") : tr("Mark complete", "Nimemaliza"), "soft")}${next ? btn("lesson:" + next.id, tr("Next part →", "Inayofuata →")) : ""}</div>` : ""}
+ ${can ? `<div class="learnActions">${btn("complete", p.done ? tr("✓ Completed", "✓ Imekamilika") : tr("Mark complete", "Nimemaliza"), "soft")}${next ? btn("lesson:" + next.id, s.unit === "day" ? tr("Next day →", "Siku ijayo →") : tr("Next part →", "Inayofuata →")) : ""}</div>` : ""}
  </div><article class="chapters"><div class="line"><h2>${tr("Course progress", "Maendeleo ya kozi")}</h2><b id="pct">${pct}%</b></div><progress max="100" value="${pct}"></progress>
- ${list.map((x, i) => btn("lesson:" + x.id, `<b>${record(x).done ? "✓" : String(x.part || 1).padStart(2, "0")}</b><span translate="no">${esc(x.title)}<small>${record(x).done ? tr("Completed", "Imekamilika") : i === idx ? tr("Current lesson", "Somo la sasa") : record(x).seconds ? clockTime(record(x).seconds) : label + " " + (x.part || 1)}</small></span>${ic("play-circle")}`, "chapter clear " + (i === idx ? "selected" : ""))).join("")}
+ ${list.map((x, i) => btn("lesson:" + x.id, `${x.cover ? '<img alt="" loading="lazy" data-cover="' + esc(x.cover) + '">' : ""}<b>${record(x).done ? "✓" : String(x.part || 1).padStart(2, "0")}</b><span translate="no">${esc(x.title)}<small>${record(x).done ? tr("Completed", "Imekamilika") : i === idx ? tr("Current lesson", "Somo la sasa") : record(x).seconds ? clockTime(record(x).seconds) : label + " " + (x.part || 1)}</small></span>${ic("play-circle")}`, "chapter clear " + (i === idx ? "selected" : ""))).join("")}
  </article></div></section>`;
 }
 function remember(s, seconds, duration, done) {
@@ -466,24 +485,6 @@ function courseList(items, admin = false) {
     .map((x) => session(x, admin))
     .join("");
 }
-function studioFields() {
-  const series = [
-    ...new Set((state.sessions || []).map((x) => x.series).filter(Boolean)),
-  ];
-  return `${input("instructor", tr("Instructor name", "Jina la mkufunzi"), "text", edit?.instructor || "", "maxlength=90")}<fieldset class="studio"><legend>${tr("Video or meeting link", "Video au kiungo cha mkutano")}</legend>
- ${input("url", "Kiungo cha HTTPS", "url", edit?.url || "", 'placeholder="https://…"')}
- <label>${tr("Upload recording", "Pakia rekodi")} · MP4 / WebM<input name="movie" type="file" accept="video/mp4,video/webm"></label>
- <small>${tr("Up to 50 MB. Uploading a video saves this as a recording.", "Hadi MB 50. Ukipakia video kipindi kitahifadhiwa kama rekodi.")}</small>
- ${edit?.video ? "<p>" + tr("Video saved. Add a link or select a file to replace it.", "Video ipo. Weka kiungo au chagua faili kuibadilisha.") + "</p>" : ""}
- <label>${tr("Cover image", "Picha ya jalada")} · JPG / PNG / WebP (5 MB)<input name="artwork" type="file" accept="image/jpeg,image/png,image/webp"></label>
- <img class="poster" ${edit?.cover ? 'data-cover="' + esc(edit.cover) + '"' : "hidden"} alt="">
- </fieldset>
- <fieldset class="studio"><legend>${tr("Course series · optional", "Mfululizo wa kozi · si lazima")}</legend>
- ${input("series", tr("Course name", "Jina la kozi"), "text", edit?.series || "", 'maxlength=90 list=seriesList placeholder="Python"')}
- <datalist id="seriesList">${series.map((s) => '<option value="' + esc(s) + '"></option>').join("")}</datalist>
- ${input("part", tr("Part number", "Namba ya sehemu"), "number", edit?.part || "", "min=1 max=9999 step=1 placeholder=1")}
- </fieldset>`;
-}
 async function posters() {
   const imgs = Array.from(main.querySelectorAll("img[data-cover]"));
   if (!imgs.length) return;
@@ -496,102 +497,475 @@ async function posters() {
     if (src && img.isConnected && !img.dataset.preview) img.src = src;
   }
 }
+let draft, activeTransfer, uploadSdk;
+const fileState = new WeakMap();
+const unitLabel = (s) =>
+  s.unit === "day" ? tr("Day", "Siku") : tr("Part", "Sehemu");
+function fileBox(key, title, img = false, path = "") {
+  return `<label class="uploadField">${title}<small>${img ? "JPG · PNG · WebP · 5 MB" : "MP4 · WebM · 50 MB"}</small>
+ <input type="file" name="${key}" accept="${img ? "image/jpeg,image/png,image/webp" : "video/mp4,video/webm"}">
+ ${img ? '<img class="poster" alt="" ' + (path ? 'data-cover="' + esc(path) + '"' : "hidden") + ">" : ""}</label>`;
+}
+function partRow(i, n) {
+  const base = i === 0 ? edit : null;
+  return `<fieldset class="studio partRow"><legend>${unitLabel(draft)} ${n}</legend>
+ ${i ? btn("dropPart", tr("Remove", "Ondoa"), "clear dropPart") : ""}
+ ${input("title", tr("Lesson title", "Jina la somo"), "text", base?.title || "", "required minlength=3 maxlength=110")}
+ ${input("part", tr("Sequence number", "Namba ya mpangilio"), "number", n, "required min=1 max=9999 step=1")}
+ ${fileBox("movie", tr("Video file", "Faili la video"))}
+ ${base?.video ? "<small>" + tr("Existing video retained unless replaced", "Video ya sasa itabaki usipoibadilisha") + "</small>" : ""}
+ ${input("url", tr("Or HTTPS link", "Au kiungo cha HTTPS"), "url", base?.url || "", 'placeholder="https://…"')}
+ ${fileBox("artwork", tr("Video cover", "Jalada la video"), true, base?.cover)}
+ </fieldset>`;
+}
+function studioFields() {
+  const names = [
+    ...new Set(state.sessions?.map((x) => x.series).filter(Boolean)),
+  ];
+  const live = edit && !edit.replay;
+  return `<div class="editorHead"><h1>${tr("Course studio", "Andaa kozi")}</h1></div><form data-op="publish" id="publish">
+ <fieldset class="studio"><legend>${tr("Course details", "Taarifa za kozi")}</legend>
+ <label>${tr("Publish as", "Chapisha kama")}<select name="replay"><option value="true">​${tr("Recording", "Rekodi")}</option><option value="false" ${live ? "selected" : ""}>${tr("Live meeting", "Mkutano wa moja kwa moja")}</option></select></label>
+ ${input("series", tr("Course name", "Jina la kozi"), "text", draft.series || "", 'maxlength=90 list=seriesList placeholder="Founder Lab"')}
+ <datalist id="seriesList">${names.map((x) => '<option value="' + esc(x) + '"></option>').join("")}</datalist>
+ ${input("instructor", tr("Instructor name", "Jina la mkufunzi"), "text", draft.instructor || "", "maxlength=90")}
+ ${input("starts", tr("Date & time · EAT", "Tarehe na saa · Tanzania"), "datetime-local", new Date((edit ? Date.parse(edit.starts) : Date.now()) + 10800000).toISOString().slice(0, 16))}
+ <label>${tr("Numbering", "Mpangilio")}<select name="unit"><option value="part">${tr("Part 1, Part 2", "Sehemu 1, Sehemu 2")}</option><option value="day" ${draft.unit === "day" ? "selected" : ""}>${tr("Day 1, Day 2", "Siku 1, Siku 2")}</option></select></label>
+ ${fileBox("courseArt", tr("Course cover", "Jalada la kozi"), true, draft.course_cover)}
+ </fieldset>
+ <div id="rows">${draft.numbers.map((n, i) => partRow(i, n)).join("")}</div>
+ ${btn("addPart", "+ " + tr("Add another part", "Ongeza sehemu nyingine"), "wide soft")}
+ <p class="help">${tr("Published lessons appear in Sessions → Recordings for members.", "Masomo yaliyochapishwa yataonekana kwenye Vipindi → Rekodi kwa wanachama.")}</p>
+ <div id="transfer" hidden role="status"><strong></strong><progress max="100" value="0"></progress>${btn("cancelUpload", tr("Stop upload", "Sitisha upakiaji"), "soft")}</div>
+ <button class="wide" type="submit">${tr("Publish", "Chapisha")}</button></form>${btn("admin", "Ghairi", "wide clear")}`;
+}
+function updateNumbers() {
+  if (!$("#rows")) return;
+  draft.numbers = Array.from(main.querySelectorAll(".partRow"), (row) => {
+    const n = row.querySelector("[name=part]").value;
+    row.querySelector("legend").textContent = unitLabel(draft) + " " + n;
+    return n;
+  });
+  $("#publish [name=series]").required = draft.numbers.length > 1;
+  $("[data-action=addPart]").textContent =
+    "+ " +
+    (draft.unit === "day"
+      ? tr("Add another day", "Ongeza siku nyingine")
+      : tr("Add another part", "Ongeza sehemu nyingine"));
+}
+main.addEventListener("input", (e) => {
+  if (!$("#publish")) return;
+  draft.batch = null;
+  if (e.target.name === "unit") draft.unit = e.target.value;
+  if (["unit", "part"].includes(e.target.name)) updateNumbers();
+});
 main.addEventListener("change", (e) => {
+  if (!$("#publish")) return;
   const f = e.target.files?.[0];
+  if (e.target.name === "series" && !edit) {
+    const matches = (state.sessions || []).filter(
+      (s) =>
+        s.series &&
+        s.series.toLowerCase() === e.target.value.trim().toLowerCase(),
+    );
+    const old = matches[0];
+    if (old) {
+      draft.unit = old.unit || "part";
+      $("[name=unit]").value = draft.unit;
+      if (draft.numbers.length === 1)
+        $("[name=part]").value = Math.max(...matches.map((x) => x.part)) + 1;
+      if (!$("[name=instructor]").value)
+        $("[name=instructor]").value = old.instructor || "";
+      updateNumbers();
+    }
+  }
   if (!f) return;
   if (e.target.name === "movie") {
-    main.querySelector("[name=replay]").value = "true";
-    main.querySelector("[name=url]").value = "";
+    $("[name=replay]").value = "true";
+    e.target.closest("fieldset").querySelector("[name=url]").value = "";
   }
-  if (
-    e.target.name === "artwork" &&
-    f.size <= 5242880 &&
-    /^image\/(jpeg|png|webp)$/.test(f.type)
-  ) {
-    const img = main.querySelector(".poster");
+  if (f.size <= 5242880 && /^image\/(jpeg|png|webp)$/.test(f.type)) {
+    const img = e.target.parentElement.querySelector("img");
+    if (!img) return;
     img.dataset.preview = "1";
     img.hidden = false;
-    const r = new FileReader();
-    r.onload = () => (img.src = r.result);
-    r.readAsDataURL(f);
+    const reader = new FileReader();
+    reader.onload = () => (img.src = reader.result);
+    reader.readAsDataURL(f);
   }
 });
-async function saveSession(d) {
-  const { movie, artwork } = d;
-  delete d.movie;
-  delete d.artwork;
-  d.series = d.series.trim() || null;
-  d.part = Number(d.part) || null;
-  if (!!d.series !== !!d.part)
-    return notice(
+function timed(p, ms = 25000) {
+  let timer;
+  return Promise.race([
+    p,
+    new Promise(
+      (_, reject) => (timer = setTimeout(() => reject(Error("timeout")), ms)),
+    ),
+  ]).finally(() => clearTimeout(timer));
+}
+function transfer(file, path, token, tick) {
+  return new Promise((resolve, reject) => {
+    let timer,
+      finished = false;
+    const finish = (err) => {
+      if (finished) return;
+      finished = true;
+      clearTimeout(timer);
+      activeTransfer = null;
+      err ? reject(err) : resolve();
+    };
+    const reset = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        upload.abort().catch(() => {});
+        finish(Error("timeout"));
+      }, 60000);
+    };
+    const prior = fileState.get(file);
+    const upload = new window.DEUpload(file, {
+      endpoint:
+        PUBLIC_URL.replace(".supabase.co", ".storage.supabase.co") +
+        "/storage/v1/upload/resumable",
+      headers: { authorization: "Bearer " + token, apikey: PUBLIC_KEY },
+      metadata: {
+        bucketName: "de-recordings",
+        objectName: path,
+        contentType: file.type,
+        cacheControl: "3600",
+      },
+      chunkSize: 6 * 1024 * 1024,
+      retryDelays: [0, 1500, 4000],
+      uploadDataDuringCreation: true,
+      storeFingerprintForResuming: false,
+      uploadUrl: prior.url || null,
+      onUploadUrlAvailable() {
+        prior.url = upload.url;
+      },
+      onProgress(sent, total) {
+        reset();
+        tick(sent, total);
+      },
+      onError(err) {
+        if ([404, 410].includes(err.originalResponse?.getStatus()))
+          prior.url = null;
+        finish(err);
+      },
+      onSuccess() {
+        prior.done = true;
+        finish();
+      },
+    });
+    activeTransfer = () => {
+      upload.abort().catch(() => {});
+      finish(Error("cancel"));
+    };
+    reset();
+    upload.start();
+  });
+}
+async function saveSession() {
+  const form = $("#publish"),
+    rows = [...form.querySelectorAll(".partRow")],
+    info = $("#transfer"),
+    message = info.querySelector("strong"),
+    bar = info.querySelector("progress");
+  const get = (name, el = form) => el.querySelector('[name="' + name + '"]');
+  const series = get("series").value.trim() || null,
+    unit = get("unit").value;
+  let existing = state.sessions?.find(
+    (s) => series && s.series?.toLowerCase() === series.toLowerCase(),
+  );
+  let batch = (draft.batch ??= crypto.randomUUID()),
+    request = { batch, lessons: [] },
+    files = [];
+  info.hidden = false;
+  bar.value = 0;
+  info.querySelector("button").hidden = true;
+  function failWith(m) {
+    message.textContent = m;
+    info.scrollIntoView({ block: "center" });
+    return null;
+  }
+  function attach(el, key, img, data, label) {
+    const file = el.files[0];
+    if (!file) return;
+    if (
+      !file.size ||
+      file.size > (img ? 5242880 : 52428800) ||
+      !(img ? /^image\/(png|jpeg|webp)$/ : /^video\/(webm|mp4)$/).test(
+        file.type,
+      )
+    )
+      throw Error("file");
+    if (!fileState.has(file))
+      fileState.set(file, {
+        path:
+          crypto.randomUUID() +
+          "." +
+          file.type.split("/")[1].replace("jpeg", "jpg"),
+      });
+    const cached = fileState.get(file);
+    data[key] = cached.path;
+    files.push({ file, cached, label });
+  }
+  const common = {
+    series,
+    unit,
+    instructor: get("instructor").value.trim(),
+    starts: new Date(get("starts").value + ":00+03:00").toISOString(),
+    course_cover: existing?.course_cover || edit?.course_cover || null,
+  };
+  if (rows.length > 1 && !series)
+    return failWith(tr("Name your course first.", "Weka jina la kozi kwanza."));
+  const used = new Set();
+  try {
+    attach(
+      get("courseArt"),
+      "course_cover",
+      true,
+      common,
+      tr("Course cover", "Jalada la kozi"),
+    );
+    for (const [i, row] of rows.entries()) {
+      const prev = i === 0 ? edit : null;
+      const part = series ? Number(get("part", row).value) : null;
+      if (
+        used.has(part) ||
+        (series &&
+          state.sessions?.some(
+            (x) =>
+              x.series?.toLowerCase() === series.toLowerCase() &&
+              x.part === part &&
+              x.id !== edit?.id,
+          ))
+      )
+        return failWith(
+          tr("Number already in use: ", "Namba imetumika: ") + part,
+        );
+      used.add(part);
+      const label = unitLabel(draft) + " " + (part || 1);
+      const d = {
+        ...common,
+        part,
+        title: get("title", row).value.trim(),
+        url: get("url", row).value.trim() || null,
+        video: prev?.video || null,
+        cover: prev?.cover || null,
+        replay: get("replay").value === "true",
+      };
+      if (prev) d.id = prev.id;
+      if (d.title.length < 3)
+        return failWith(
+          label + " · " + tr("Title too short", "Jina ni fupi mno"),
+        );
+      if (d.url) d.video = null;
+      if (get("movie", row).files.length) {
+        d.url = null;
+        attach(get("movie", row), "video", false, d, label + " · Video");
+      }
+      if (d.video) d.replay = true;
+      if ((!d.video && !d.url) || (d.url && !/^https:\/\//i.test(d.url)))
+        return failWith(
+          label +
+            " · " +
+            tr(
+              "Choose a video or HTTPS link",
+              "Chagua video au kiungo cha HTTPS",
+            ),
+        );
+      attach(
+        get("artwork", row),
+        "cover",
+        true,
+        d,
+        label + " · " + tr("Cover", "Jalada"),
+      );
+      request.lessons.push(d);
+    }
+  } catch {
+    return failWith(
       tr(
-        "Enter both course name and part number.",
-        "Weka jina la kozi na namba ya sehemu.",
+        "Check file type and size. For videos over 50 MB use an HTTPS link.",
+        "Kagua aina na ukubwa. Kwa video zaidi ya MB 50 tumia kiungo cha HTTPS.",
       ),
     );
-  d.url = d.url.trim() || null;
-  if (movie.size) d.url = null;
-  if (d.url && !/^https:\/\//i.test(d.url))
-    return notice("Kiungo kianze na https://");
-  d.video = d.url ? null : edit?.video || null;
-  d.cover = edit?.cover || null;
-  if (!movie.size && !d.video && !d.url)
-    return notice(
-      tr("Choose a video or add a link.", "Chagua video au weka kiungo."),
-    );
-  if (
-    (movie.size &&
-      (!["video/mp4", "video/webm"].includes(movie.type) ||
-        movie.size > 52428800)) ||
-    (artwork.size &&
-      (!["image/jpeg", "image/png", "image/webp"].includes(artwork.type) ||
-        artwork.size > 5242880))
-  )
-    return notice(
-      tr("Check file type and size.", "Kagua aina na ukubwa wa faili."),
-    );
-  d.starts = new Date(d.starts + ":00+03:00").toISOString();
-  d.replay = !!(movie.size || d.video || d.replay === "true");
-  const previous = edit;
-  if (previous) d.id = previous.id;
-  const uploaded = [];
-  try {
-    for (const [key, file] of [
-      ["cover", artwork],
-      ["video", movie],
-    ]) {
-      if (!file.size) continue;
-      const path =
-        crypto.randomUUID() +
-        "." +
-        file.type.split("/")[1].replace("jpeg", "jpg");
-      const { error } = await storeMedia().upload(path, file, {
-        contentType: file.type,
-        upsert: false,
-      });
-      if (error) throw error;
-      uploaded.push(path);
-      d[key] = path;
-    }
-    await sync("publish", d, "admin");
-  } catch (e) {
-    if (uploaded.length) await storeMedia().remove(uploaded);
-    if (e.code === "23505")
-      return notice(
-        tr(
-          "This part number is already used in the course.",
-          "Namba hii ya sehemu tayari imetumika kwenye kozi.",
-        ),
-      );
-    throw e;
   }
-  const stale = [previous?.video, previous?.cover].filter(
-    (x) => x && x !== d.video && x !== d.cover,
-  );
-  if (stale.length) await storeMedia().remove(stale);
-  notice(tr("Session saved.", "Kipindi kimehifadhiwa."));
+  info.scrollIntoView({ block: "center" });
+  const fields = [
+    ...form.querySelectorAll(
+      "input,select,button:not([data-action=cancelUpload])",
+    ),
+  ];
+  fields.forEach((x) => (x.disabled = true));
+  let phase = "";
+  try {
+    message.textContent = tr("Preparing…", "Inaandaa…");
+    if (files.length) {
+      if (!window.DEUpload) {
+        if (!uploadSdk)
+          uploadSdk = new Promise((ok, bad) => {
+            const s = document.createElement("script");
+            s.src = "uploader.js";
+            s.onload = ok;
+            s.onerror = () => {
+              uploadSdk = null;
+              bad(Error("sdk"));
+            };
+            document.head.append(s);
+          });
+        await timed(uploadSdk);
+      }
+      const token = (await timed(db.auth.getSession())).data.session
+        .access_token;
+      const total = files.reduce((a, x) => a + x.file.size, 0);
+      let sent = 0;
+      info.querySelector("button").hidden = false;
+      for (const { file, cached, label } of files) {
+        phase = label;
+        message.textContent = label + "…";
+        if (!cached.done)
+          await transfer(file, cached.path, token, (n) => {
+            bar.value = Math.floor((100 * (sent + n)) / total);
+            message.textContent = label + " · " + bar.value + "%";
+          });
+        sent += file.size;
+      }
+    }
+    info.querySelector("button").hidden = true;
+    bar.value = 100;
+    phase = tr("Publishing", "Inachapisha");
+    message.textContent = phase + "…";
+    const response = await timed(rpc("publish_many", request));
+    const previous = edit;
+    if (!response?.me?.admin) throw Error("access");
+    state = response;
+    screen = "admin";
+    render();
+    notice(tr("Published to members.", "Imechapishwa kwa wanachama."));
+    const stale = [
+      previous?.cover,
+      previous?.course_cover,
+      previous?.video,
+    ].filter(
+      (x) =>
+        x &&
+        !state.sessions.some((s) =>
+          [s.cover, s.course_cover, s.video].includes(x),
+        ),
+    );
+    if (stale.length)
+      storeMedia()
+        .remove(stale)
+        .catch(() => {});
+  } catch (e) {
+    const code = e.originalResponse?.getStatus() || e.code || e.message;
+    failWith(
+      phase +
+        " · " +
+        (code === "23505"
+          ? tr("Part number taken.", "Namba imetumika.")
+          : code === "cancel"
+            ? tr("Stopped.", "Umesitisha.")
+            : tr("Could not finish", "Haijakamilika") +
+              " (" +
+              String(code).slice(0, 40) +
+              ")") +
+        " " +
+        tr(
+          "Check your connection and retry here.",
+          "Kagua mtandao na ujaribu tena hapa.",
+        ),
+    );
+    form.querySelector("[type=submit]").textContent = tr(
+      "Retry",
+      "Jaribu tena",
+    );
+  } finally {
+    activeTransfer = null;
+    info.querySelector("button").hidden = true;
+    fields.forEach((x) => (x.disabled = false));
+  }
 }
 
+function memberActions(m) {
+  const locked = m.owner || m.id === user.id;
+  const dialog = showDialog(
+    '<h2 translate="no">' +
+      esc(m.name) +
+      "</h2><small>ID · " +
+      esc(m.id) +
+      "</small><p>" +
+      (m.blocked
+        ? tr("Blocked", "Amezuiwa")
+        : m.admin
+          ? tr("Admin", "Msimamizi")
+          : tr("Member", "Mwanachama")) +
+      "</p>" +
+      (locked
+        ? tr("Protected account", "Akaunti iliyolindwa")
+        : (m.blocked ? "" : roleButton(m)) +
+          (m.admin
+            ? ""
+            : btn(
+                "toggle",
+                m.blocked
+                  ? tr("Unblock", "Ruhusu tena")
+                  : tr("Block account", "Zuia akaunti"),
+                "wide soft",
+              ) +
+              btn(
+                "erase",
+                tr("Delete account", "Futa akaunti"),
+                "wide clear danger",
+              ))),
+  );
+  dialog.addEventListener("click", (e) => {
+    const action = e.target.closest("button")?.dataset.action;
+    if (!action || action === "close") return;
+    dialog.close();
+    if (action.startsWith("role:")) return run(action);
+    if (action === "toggle") {
+      if (
+        confirm(
+          (m.blocked
+            ? tr("Restore access for ", "Rudisha ruhusa kwa ")
+            : tr("Block access for ", "Zuia akaunti ya ")) +
+            m.name +
+            "?",
+        )
+      )
+        run((m.blocked ? "unblock_member:" : "block_member:") + m.id);
+      return;
+    }
+    if (action === "erase") {
+      const code = m.id.slice(0, 8);
+      const d = showDialog(
+        "<h2>" +
+          tr("Delete from Digital Elites?", "Futa kwenye Digital Elites?") +
+          '</h2><p translate="no">' +
+          esc(m.name) +
+          "</p><p>" +
+          tr(
+            "Permanently removes membership, messages and progress. Payment records and other TIDA services remain. Type ",
+            "Uanachama, ujumbe na maendeleo vitafutwa kabisa. Kumbukumbu za malipo na huduma nyingine za TIDA zitabaki. Andika ",
+          ) +
+          code +
+          '</p><input autocomplete="off" aria-label="ID">' +
+          btn("final", tr("Delete permanently", "Futa kabisa"), "wide danger"),
+      );
+      const button = d.querySelector("[data-action=final]");
+      button.disabled = true;
+      d.querySelector("input").oninput = (e) =>
+        (button.disabled = e.target.value.trim() !== code);
+      button.onclick = () => {
+        if (!button.disabled) {
+          d.close();
+          run("delete_member:" + m.id);
+        }
+      };
+    }
+  });
+}
 function members() {
   return (
     "<h1>Orodha ya wanachama</h1>" +
@@ -603,25 +977,31 @@ function members() {
     "</div>" +
     state.members
       .map((m) => {
-        const status = m.admin
-          ? "Msimamizi"
-          : Date.parse(m.expires) > Date.now()
-            ? "Hai"
-            : state.payments?.some(
-                  (p) => p.member === m.id && p.status === "Inasubiri",
-                )
-              ? "Inasubiri"
-              : m.expires
-                ? "Imeisha"
-                : "Mpya";
+        const status = m.blocked
+          ? tr("Blocked", "Amezuiwa")
+          : m.admin
+            ? "Msimamizi"
+            : Date.parse(m.expires) > Date.now()
+              ? "Hai"
+              : state.payments?.some(
+                    (p) => p.member === m.id && p.status === "Inasubiri",
+                  )
+                ? "Inasubiri"
+                : m.expires
+                  ? "Imeisha"
+                  : "Mpya";
         return (
           '<article class="member line" data-item="' +
           status +
           '"><span class="avatar">' +
           esc(m.name.slice(0, 1)) +
-          "</span><div><b>" +
-          esc(m.name) +
-          "</b><small>" +
+          "</span><div>" +
+          btn(
+            "manage:" + m.id,
+            "<b>" + esc(m.name) + " ›</b>",
+            "clear memberName",
+          ) +
+          "<small>" +
           esc(m.id.slice(0, 8)) +
           " · " +
           (m.admin
@@ -634,7 +1014,11 @@ function members() {
           '">' +
           status +
           "</span>" +
-          roleButton(m) +
+          btn(
+            "manage:" + m.id,
+            tr("Manage account", "Simamia akaunti"),
+            "soft role",
+          ) +
           "</article>"
         );
       })
@@ -713,7 +1097,7 @@ const badge = (x) =>
   "</span>";
 function session(s, admin = false) {
   const url = s.url && /^https:\/\//i.test(s.url) ? s.url : null;
-  return `<article data-item="${topic(s.title)}" class="course">${s.cover ? '<img class="poster" loading="lazy" alt="" data-cover="' + esc(s.cover) + '">' : cover(s.title)}${s.series ? '<p class="sequence" translate="no">' + esc(s.series) + " · " + tr("Part", "Sehemu") + " " + s.part + "</p>" : ""}<small>${s.replay ? (en ? "RECORDING" : "REKODI") : Date.parse(s.starts) > Date.now() ? (en ? "UPCOMING" : "KIPINDI KIJACHO") : en ? "SESSION" : "KIPINDI"} · ${dt(s.starts)} EAT</small><h2>${esc(s.title)}</h2>${s.video ? btn("watch:" + s.id, tr("Watch video", "Tazama video")) : url ? '<a class="wide" rel="noopener noreferrer" href="' + esc(url) + '">' + ic("play-circle") + (s.replay ? "Tazama rekodi" : "Fungua kiungo cha kipindi") + "</a>" : btn("pay", "Lipia ili ufungue", "wide soft")}${admin ? btn("edit:" + s.id, "Hariri", "clear") + btn("remove:" + s.id, "Ondoa", "clear") : ""}</article>`;
+  return `<article data-item="session" class="course">${s.cover ? '<img class="poster" loading="lazy" alt="" data-cover="' + esc(s.cover) + '">' : cover(s.title)}${s.series ? '<p class="sequence" translate="no">' + esc(s.series) + " · " + unitLabel(s) + " " + s.part + "</p>" : ""}<small>${s.replay ? (en ? "RECORDING" : "REKODI") : Date.parse(s.starts) > Date.now() ? (en ? "UPCOMING" : "KIPINDI KIJACHO") : en ? "SESSION" : "KIPINDI"} · ${dt(s.starts)} EAT</small><h2>${esc(s.title)}</h2>${s.video ? btn("watch:" + s.id, tr("Watch video", "Tazama video")) : url ? '<a class="wide" rel="noopener noreferrer" href="' + esc(url) + '">' + ic("play-circle") + (s.replay ? "Tazama rekodi" : "Fungua kiungo cha kipindi") + "</a>" : btn("pay", "Lipia ili ufungue", "wide soft")}${admin && s.series ? btn("append:" + s.id, "+ " + (s.unit === "day" ? tr("Add day", "Ongeza siku") : tr("Add part", "Ongeza sehemu")), "wide soft") : ""}${admin ? btn("edit:" + s.id, "Hariri", "clear") + btn("remove:" + s.id, "Ondoa", "clear") : ""}</article>`;
 }
 function dashboard() {
   const { me, active, recipient } = state,
@@ -800,13 +1184,6 @@ function dashboard() {
         btn("replays", "Rekodi", filter === "replays" ? "dark" : "soft") +
         "</div>" +
         filters("kipindi kwa mada") +
-        (filter === "replays"
-          ? '<div class="tabs">' +
-            ["Zote", ...photos, "Tech"]
-              .map((t, i) => btn("find:" + t, t, i ? "soft" : "dark"))
-              .join("") +
-            "</div>"
-          : "") +
         '<section class="grid">' +
         ((filter === "up"
           ? up.map((s) => session(s)).join("")
@@ -917,36 +1294,8 @@ function dashboard() {
       }
       break;
     case "editor":
-      if (me.admin)
-        return (
-          "<h1>Kipindi</h1>" +
-          form(
-            "publish",
-            input(
-              "title",
-              "Mada",
-              "text",
-              edit?.title,
-              "required minlength=3 maxlength=110",
-            ) +
-              input(
-                "starts",
-                "Tarehe na saa za Tanzania",
-                "datetime-local",
-                edit
-                  ? new Date(Date.parse(edit.starts) + 10800000)
-                      .toISOString()
-                      .slice(0, 16)
-                  : "",
-              ) +
-              studioFields() +
-              '<label>Aina<select name="replay"><option value="false">Moja kwa moja</option><option value="true" ' +
-              (edit?.replay ? "selected" : "") +
-              ">Rekodi</option></select></label>",
-            "Chapisha",
-          ) +
-          btn("admin", "Ghairi", "wide soft")
-        );
+      if (me.admin) return studioFields();
+      break;
   }
   return "";
 }
@@ -1050,6 +1399,7 @@ function render() {
     refresh();
   });
   localize(main);
+  if (screen === "editor") updateNumbers();
   if (screen === "course") player();
   posters().catch(() => {});
 }
@@ -1216,9 +1566,16 @@ async function init() {
           localStorage.getItem("de:oauth") === version);
       localStorage.removeItem("de:oauth");
       const name = user.user_metadata?.name?.trim();
-      if (state?.join && ok && name?.length >= 2 && name.length <= 60)
+      if (
+        state?.join &&
+        !state.returning &&
+        ok &&
+        name?.length >= 2 &&
+        name.length <= 60
+      )
         await sync("join", { name, terms: version }, "home");
     } catch (e) {
+      if (e.message?.includes("account_blocked")) throw e;
       main.innerHTML =
         "<h2>Hatukupata taarifa zako.</h2>" +
         btn("retry", "Jaribu tena") +
@@ -1369,7 +1726,17 @@ async function act(k, d, el) {
     scrollTo(0, document.body.scrollHeight);
     return;
   }
-  if (k === "publish") return saveSession(d);
+  if (k === "publish") return saveSession();
+  if (k.startsWith("manage:") && state.me.admin)
+    return memberActions(state.members.find((m) => m.id === k.slice(7)));
+  if (
+    /^(block_member|unblock_member|delete_member):/.test(k) &&
+    state.me.admin
+  ) {
+    const [operation, target] = k.split(":");
+    await sync(operation, { target, confirm: target.slice(0, 8) }, "members");
+    return notice(tr("Account updated.", "Akaunti imesasishwa."));
+  }
   if (k.startsWith("role:") && state.me.admin) {
     const m = state.members.find((x) => x.id === k.slice(5));
     if (!m || m.owner || m.id === user.id) return;
@@ -1421,13 +1788,34 @@ async function act(k, d, el) {
     if (confirm(t("Ondoa taarifa hii?"))) {
       const old = op === "remove" && state.sessions?.find((x) => x.id == id);
       await sync(op, { id });
-      if (old?.video || old?.cover)
-        await storeMedia().remove([old.video, old.cover].filter(Boolean));
+      if (old?.video || old?.cover || old?.course_cover)
+        storeMedia()
+          .remove(
+            [old.video, old.cover, old.course_cover].filter(
+              (x) => x && !state.sessions?.some((s) => s.course_cover === x),
+            ),
+          )
+          .catch(() => {});
     }
     return;
   }
+  if (op === "append" && state.me.admin) {
+    const source = state.sessions.find((x) => x.id === id);
+    const group = state.sessions.filter((x) => keyOf(x) === keyOf(source));
+    edit = undefined;
+    draft = {
+      series: source.series,
+      instructor: source.instructor,
+      unit: source.unit,
+      course_cover: source.course_cover,
+      numbers: [Math.max(...group.map((x) => x.part)) + 1],
+    };
+    screen = "editor";
+    return render();
+  }
   if (k === "new" || op === "edit") {
     edit = state.sessions?.find((s) => s.id === id);
+    draft = { ...edit, numbers: [edit?.part || 1], unit: edit?.unit || "part" };
     screen = "editor";
     return render();
   }
@@ -1450,7 +1838,7 @@ async function act(k, d, el) {
 async function run(...args) {
   if (busy) return;
   busy = true;
-  main.setAttribute("aria-busy", "true");
+  if (args[0] !== "publish") main.setAttribute("aria-busy", "true");
   toast.hidden = true;
   try {
     if (args[1] && !db) await ensureClient();
@@ -1464,6 +1852,31 @@ async function run(...args) {
 }
 main.onclick = (e) => {
   const b = e.target.closest("[data-action]");
+  if (b?.dataset.action === "cancelUpload") {
+    activeTransfer?.();
+    return;
+  }
+  if (!busy && b?.dataset.action === "addPart") {
+    if (draft.numbers.length >= 30)
+      return notice(
+        tr("Publish these 30 first.", "Chapisha sehemu hizi 30 kwanza."),
+      );
+    const n = Math.max(...draft.numbers.map(Number)) + 1;
+    $("#rows").insertAdjacentHTML(
+      "beforeend",
+      partRow(draft.numbers.length, n),
+    );
+    draft.batch = null;
+    updateNumbers();
+    $("#rows fieldset:last-child").scrollIntoView({ block: "start" });
+    return;
+  }
+  if (!busy && b?.dataset.action === "dropPart") {
+    b.closest(".partRow").remove();
+    draft.batch = null;
+    updateNumbers();
+    return;
+  }
   if (b?.dataset.action === "language") {
     if (!busy) switchLanguage();
     return;

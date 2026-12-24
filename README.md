@@ -1,10 +1,10 @@
 # Digital Elites by Creative PRO’S
 
-Toleo 3.6 la Android na kivinjari. Uanachama ni TSh 2,000 kwa mwezi wa kalenda. Kila malipo huanzishwa na mwanachama. Hakuna makato ya moja kwa moja.
+Toleo 3.7 la Android na kivinjari. Uanachama ni TSh 2,000 kwa mwezi wa kalenda. Kila malipo huanzishwa na mwanachama. Hakuna makato ya moja kwa moja.
 
 ## Kuanza kwenye Android
 
-Pakua DigitalElites-3.6.apk kutoka kwenye ujumbe wa mradi. Toleo hili linaweza kusasisha Digital Elites 3.0. Creative PRO’S 2.0 ina kitambulisho kingine. Ingia kwa akaunti yako iliyothibitishwa. Wasifu una njia ya kubadili jina na kutoka. Taarifa za malipo na ratiba zinapatikana kwa kugusa kengele ukiwa ndani ya app.
+Pakua DigitalElites-3.7.apk kutoka kwenye ujumbe wa mradi. Toleo hili linaweza kusasisha Digital Elites 3.0. Creative PRO’S 2.0 ina kitambulisho kingine. Ingia kwa akaunti yako iliyothibitishwa. Wasifu una njia ya kubadili jina na kutoka. Taarifa za malipo na ratiba zinapatikana kwa kugusa kengele ukiwa ndani ya app.
 
 ## Muundo wa mradi
 
@@ -60,3 +60,7 @@ Admin > + Session accepts an HTTPS URL or an MP4/WebM recording up to 50 MiB, pl
 
 ## 3.6
 For 3.5 databases apply course.sql once. Fresh installs use schema.sql. The new instructor field accepts up to 90 characters. Replays with the same course name are grouped by part. Each published replay counts equally. A video contributes its last position divided by duration until completion. Completion persists on rewatch. Playback position is saved to the signed-in member's account on pause, seek, page hide and about every ten seconds during playback. Network access is needed. Replacing a source resets that lesson's progress. External links use manual completion. The percentage is an indicator for learners, not proof of attendance.
+
+## 3.7
+Apply manage.sql once to a 3.6 database. New projects use schema.sql alone. Uploads use tus-js-client loaded on demand. The 50 MiB limit per video still applies. Keep the editor open for retries. Uploads that finished before an abandoned submission may leave unreferenced objects in the private bucket. Review before any cleanup. Publication is atomic across up to 30 lessons. Courses appear under Sessions > Recordings for members. Uploads do not make the storage bucket public.
+The member name opens the management dialog. Demote delegated admins before blocking or deleting. Blocking denies Digital Elites access on subsequent server checks. Already issued signed URLs remain valid until expiry. Deletion removes the Digital Elites membership, messages, progress and terms acceptance. Payment and audit records remain. It does not delete shared Supabase identities or other TIDA services. Re-registration is possible. Use block to prevent rejoining.
