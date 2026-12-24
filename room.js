@@ -1,5 +1,5 @@
 // One active room per community. Each participant has one audio and one video transceiver.
-export async function joinRoom(panel,api,t,notice,video,alive,onEnd,media=navigator.mediaDevices,observe=()=>{}){
+export async function joinRoom(panel,api,t,notice,video,alive,onEnd,media=navigator.mediaDevices,observe=()=>{},relay=async()=>[]){
  const peer=crypto.randomUUID(),links=new Map();
  let stream,display,cam,closed=false,busy=false,loop,joined=false,errors=0;
  const stop=s=>s?.getTracks().forEach(x=>x.stop());
@@ -18,6 +18,8 @@ export async function joinRoom(panel,api,t,notice,video,alive,onEnd,media=naviga
   stream=await media.getUserMedia({audio:true,video:video?{width:{ideal:640},height:{ideal:360}}:false});
   if(!alive()){stop(stream);return}
   cam=stream.getVideoTracks()[0];
+  const servers=await relay();
+  if(!alive()){stop(stream);return}
   await api("join",{peer,video});joined=true;
   if(!alive()){leave();return}
   panel.hidden=false;
@@ -71,7 +73,7 @@ export async function joinRoom(panel,api,t,notice,video,alive,onEnd,media=naviga
   async function connect(p,signal){
    let link=links.get(p.id);
    if(!link){
-    const pc=new RTCPeerConnection({iceServers:[{urls:"stun:stun.l.google.com:19302"}]});
+    const pc=new RTCPeerConnection({iceServers:[{urls:"stun:stun.l.google.com:19302"},...servers]});
     observe(pc);
     const card=document.createElement("div"),remote=document.createElement("video"),label=document.createElement("small");
     card.append(remote,label);q(".participants").append(card);label.textContent=p.name+" …";
