@@ -1,6 +1,6 @@
 # Digital Elites by Creative PRO’S
 
-Toleo 3.1 la Android na kivinjari. Uanachama ni TSh 2,000 kwa mwezi wa kalenda. Kila malipo huanzishwa na mwanachama. Hakuna makato ya moja kwa moja.
+Toleo 3.2 la Android na kivinjari. Uanachama ni TSh 2,000 kwa mwezi wa kalenda. Kila malipo huanzishwa na mwanachama. Hakuna makato ya moja kwa moja.
 
 ## Kuanza kwenye Android
 

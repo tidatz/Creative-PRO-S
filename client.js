@@ -1,4 +1,5 @@
-import { createClient } from "@supabase/supabase-js";
+import { welcome } from "./welcome.js";
+let leaveWelcome, sdk;
 import glyph from "./glyph.json";
 const $ = (x) => document.querySelector(x),
   main = $("main"),
@@ -122,31 +123,6 @@ function cover(t) {
   );
 }
 function auth() {
-  if (screen === "welcome")
-    return `<section class="intro"><div class="pitch"><h1>Jifunze tech.<br><em>Kua pamoja.</em></h1><p>Jamii ya teknolojia kwa Kiswahili.</p><div class="row">${btn("register", "Jiunge sasa " + ic("arrow-forward"), "")}<b>TSh 2,000 <span>/ mwezi</span></b></div></div><div class="team photo" role="img" aria-label="Wabunifu wakijifunza pamoja"></div></section>
-<section class="topics">${[
-      [
-        "hardware-chip-outline",
-        "AI",
-        "Tumia AI kupanga kazi na kupata mawazo mapya.",
-      ],
-      [
-        "code-slash-outline",
-        "Programu",
-        "Jifunze kuandika msimbo na kujenga tovuti.",
-      ],
-      [
-        "brush-outline",
-        "Ubunifu",
-        "Buni mabango na picha za mitandao ya kijamii.",
-      ],
-    ]
-      .map(
-        ([i, t, p]) =>
-          "<article><h3>" + ic(i) + t + "</h3><p>" + p + "</p></article>",
-      )
-      .join("")}</section>
-<details><summary>Ninapata nini kwa TSh 2,000?</summary><p>Jiunge na vipindi vya moja kwa moja, tazama rekodi na uliza maswali kwenye chat kwa mwezi mmoja. Unaweza kuangalia ratiba kabla ya kulipa. Hakuna makato ya moja kwa moja.</p></details>`;
   if (screen === "forgot")
     return (
       '<section class="narrow"><h1>Umesahau nenosiri?</h1><p>Tumia barua pepe uliyosajilia akaunti yako. Utapokea kiungo cha kuweka nenosiri jipya.</p>' +
@@ -389,7 +365,9 @@ function dashboard() {
             ? "<article>Thibitisha kwenye simu. Kama umeshalipa, usilipe tena.</article>" +
               btn("check", "Angalia malipo")
             : !enabled
-              ? "<article>Malipo bado hayajafunguliwa. Tafadhali usitume pesa.</article>"
+              ? checking
+                ? "<article>Inakagua huduma ya malipo…</article>"
+                : "<article>Malipo bado hayajafunguliwa. Tafadhali usitume pesa.</article>"
               : form(
                   "charge",
                   '<h3>Lipa kwa simu</h3><div class="networks"><b>M-Pesa</b><b>Airtel Money</b><b>Mixx by Yas</b><b>HaloPesa</b></div><p>Tutatumia jina, barua pepe na namba yako kuomba malipo kupitia Snippe. Weka PIN kwenye ujumbe wa mtandao wako pekee.</p>' +
@@ -551,6 +529,19 @@ main.oninput = (e) => {
   if (e.target.type === "search") search();
 };
 function render() {
+  leaveWelcome?.();
+  leaveWelcome = null;
+  if (screen === "welcome" && !state?.me && !user) {
+    stop();
+    leaveWelcome = welcome(main, brand);
+    try {
+      localStorage.setItem("de:intro", "seen");
+    } catch {}
+    scrollTo(0, 0);
+    return;
+  }
+  if (screen === "pay") checkService();
+
   main.dataset.filter = "";
   stop();
   if (screen === "password") {
@@ -603,12 +594,7 @@ function render() {
         "</div>"
       : user
         ? btn("logout", "Toka", "clear")
-        : screen === "welcome"
-          ? '<div class="row">' +
-            btn("login", "Ingia", "soft") +
-            btn("register", "Jiunge", "") +
-            "</div>"
-          : btn("start", "Mwanzo", "soft")) +
+        : btn("start", "Mwanzo", "soft")) +
     "</header>" +
     (ready
       ? dashboard() +
@@ -658,6 +644,7 @@ async function sync(op = "read", data = {}, dest = screen) {
   render();
 }
 async function init() {
+  await ensureClient();
   const { data, error } = await db.auth.getSession();
   if (error) throw error;
   user = data.session?.user;
@@ -725,7 +712,8 @@ async function act(k, d, el) {
     return notice("Manenosiri hayafanani. Rudia tena.");
   if (k === "retry") return init();
   if (k === "logout") {
-    await db.auth.signOut({ scope: "local" });
+    const { error } = await db.auth.signOut({ scope: "local" });
+    if (error) throw error;
     state = user = null;
     screen = "welcome";
     return render();
@@ -845,6 +833,7 @@ async function run(...args) {
   main.setAttribute("aria-busy", "true");
   toast.hidden = true;
   try {
+    if (args[1] && !db) await ensureClient();
     await act(...args);
   } catch (e) {
     fail(e);
@@ -903,29 +892,75 @@ setInterval(async () => {
 }, 12000);
 const endpoint = SITE + "/api/payment";
 let enabled = false;
-fetch(endpoint)
-  .then((r) => {
+let checking = false,
+  checked = 0;
+async function checkService() {
+  if (checking || Date.now() - checked < 30000) return;
+  checking = true;
+  try {
+    const r = await fetch(endpoint);
     enabled = r.ok;
-    if (screen === "pay" && enabled && !main.querySelector("form")) render();
-  })
-  .catch(() => {});
-if (!PUBLIC_URL || !PUBLIC_KEY) {
-  main.textContent = "Huduma bado haijaunganishwa.";
-} else {
-  db = createClient(PUBLIC_URL, PUBLIC_KEY, {
+  } catch {
+    enabled = false;
+  } finally {
+    checking = false;
+    checked = Date.now();
+  }
+  if (screen === "pay" && !main.querySelector("form")) render();
+}
+async function ensureClient() {
+  if (db) return;
+  if (!sdk)
+    sdk = new Promise((resolve, reject) => {
+      const script = document.createElement("script");
+      script.src = "sdk.js";
+      script.onload = resolve;
+      script.onerror = () => {
+        sdk = null;
+        script.remove();
+        reject(Error("failed to load"));
+      };
+      document.head.append(script);
+    });
+  await sdk;
+  if (db) return;
+  db = window.DEClient(PUBLIC_URL, PUBLIC_KEY, {
     auth: { detectSessionInUrl: location.origin === SITE },
   });
   db.auth.onAuthStateChange((event) => {
     if (event === "PASSWORD_RECOVERY") {
       screen = "password";
       render();
-      return;
     }
     if (event === "SIGNED_OUT") {
       state = user = null;
-      screen = "login";
+      screen = "welcome";
       render();
     }
   });
-  init().catch(fail);
 }
+async function boot() {
+  let stored = false;
+  try {
+    stored = !!localStorage.getItem(
+      "sb-" + new URL(PUBLIC_URL).hostname.split(".")[0] + "-auth-token",
+    );
+    if (localStorage.getItem("de:intro")) screen = "login";
+  } catch {
+    stored = true;
+  }
+  if (
+    stored ||
+    location.hash.includes("access_token") ||
+    location.search.includes("code=")
+  ) {
+    try {
+      await init();
+    } catch (e) {
+      screen = "login";
+      render();
+      fail(e);
+    }
+  } else render();
+}
+boot();

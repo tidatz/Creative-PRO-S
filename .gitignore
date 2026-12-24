@@ -6,3 +6,4 @@ out/
 *.apk
 public/app.js
 *.log
+public/sdk.js

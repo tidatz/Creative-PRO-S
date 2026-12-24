@@ -911,29 +911,6 @@ input:focus {
 .stats strong {
   font-variant-numeric: tabular-nums;
 }
-main[aria-busy]::after {
-  position: fixed;
-  content: "";
-  height: 3px;
-  top: 0;
-  left: 0;
-  right: 0;
-  z-index: 20;
-  background: linear-gradient(90deg, var(--red), #ff7200, var(--gold));
-  animation: busy 1s infinite alternate;
-  animation-delay: 0.25s;
-  opacity: 0;
-}
-@keyframes busy {
-  from {
-    opacity: 0.5;
-    transform: scaleX(0.35);
-  }
-  to {
-    opacity: 1;
-    transform: scaleX(1);
-  }
-}
 @media (max-width: 560px) {
   .inside .stats article {
     display: block;
@@ -969,4 +946,324 @@ main[aria-busy]::after {
   .stats small {
     font-size: 14px;
   }
+}
+.wait {
+  display: none;
+  position: fixed;
+  inset: 0;
+  place-items: center;
+  background: #09090b99;
+  z-index: 25;
+  pointer-events: none;
+}
+main:empty + .wait,
+main[aria-busy] + .wait {
+  display: grid;
+  opacity: 0;
+  animation: reveal 0.15s 0.22s forwards;
+}
+.wait span {
+  position: relative;
+  width: 68px;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: white url(logo.webp) center/108% auto no-repeat;
+  box-shadow: 0 0 38px #ff7c004d;
+}
+.wait span:before {
+  position: absolute;
+  inset: -9px;
+  content: "";
+  border: 3px solid #ff85002a;
+  border-top-color: #ffbd22;
+  border-right-color: #ff6700;
+  border-radius: 50%;
+  animation: turn 0.8s linear infinite;
+}
+@keyframes turn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes reveal {
+  to {
+    opacity: 1;
+  }
+}
+main.welcome {
+  max-width: none;
+  padding: 0;
+  background:
+    radial-gradient(ellipse at 50% 32%, #24170f 0, transparent 53%), #09090b;
+}
+.story {
+  display: flex;
+  align-items: center;
+  flex-direction: column;
+  max-width: 580px;
+  margin: auto;
+  min-height: 540px;
+  height: 100vh;
+  height: 100dvh;
+  padding: calc(clamp(16px, 4vh, 46px) + env(safe-area-inset-top)) 0
+    calc(clamp(18px, 4vh, 44px) + env(safe-area-inset-bottom));
+  overflow: hidden;
+  isolation: isolate;
+}
+.story .identity {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.story .brand {
+  font-size: 21px;
+  line-height: 1.24;
+  gap: 11px;
+}
+.story .brand .mark {
+  border-radius: 13px;
+}
+.story .brand small {
+  font-size: 9px;
+  letter-spacing: 0.16em;
+}
+.swipe {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+  touch-action: pan-y pinch-zoom;
+  user-select: none;
+  cursor: grab;
+}
+.art {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  mask-image: linear-gradient(
+    to right,
+    transparent,
+    #000 10%,
+    #000 90%,
+    transparent
+  );
+  -webkit-mask-image: linear-gradient(
+    to right,
+    transparent,
+    #000 10%,
+    #000 90%,
+    transparent
+  );
+}
+.panorama {
+  display: block;
+  position: absolute;
+  width: 300%;
+  height: 100%;
+  max-width: none;
+  left: 0;
+  top: 0;
+  transition: transform 0.75s cubic-bezier(0.24, 0.68, 0.19, 1);
+  pointer-events: none;
+}
+[data-page="1"] .panorama {
+  transform: translateX(-33.333333%);
+}
+[data-page="2"] .panorama {
+  transform: translateX(-66.666667%);
+}
+@keyframes hoverDE {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-6px);
+  }
+}
+.lift {
+  animation: hoverDE 4s ease-in-out infinite;
+}
+.caption {
+  display: grid;
+  text-align: center;
+  padding: 0 21px;
+}
+.scene {
+  grid-area: 1/1;
+  opacity: 0;
+  transform: translateY(13px);
+  transition:
+    opacity 0.23s,
+    transform 0.25s;
+}
+.scene[aria-hidden="false"] {
+  opacity: 1;
+  transform: none;
+  transition-delay: 0.22s;
+  transition-duration: 0.42s;
+}
+.scene h1 {
+  font-size: clamp(34px, min(10.7vw, 6.2vh), 54px);
+  font-weight: 850;
+  line-height: 1.04;
+  letter-spacing: -0.047em;
+  margin: 0 0 16px;
+}
+.scene em {
+  background: linear-gradient(100deg, #ffbe21, #ff7100);
+  background-clip: text;
+  -webkit-background-clip: text;
+  color: transparent;
+}
+.scene p {
+  color: #c2bfbd;
+  font-size: clamp(15px, 4.1vw, 18px);
+  margin: 0 auto;
+  line-height: 1.5;
+  max-width: 370px;
+  text-wrap: balance;
+}
+.steps,
+.actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.steps {
+  position: relative;
+  margin: clamp(5px, 2vh, 23px) 0 clamp(6px, 2.4vh, 26px);
+}
+.steps .step {
+  width: 42px;
+  min-height: 44px;
+}
+.step span {
+  display: block;
+  border-radius: 10px;
+  width: 27px;
+  height: 5px;
+  background: #403c3a;
+  transition:
+    background 0.25s,
+    width 0.3s;
+}
+.step[aria-current="true"] span {
+  width: 40px;
+  background: linear-gradient(90deg, #ffbc15, #ff7000);
+}
+.steps .pause {
+  position: absolute;
+  left: calc(100% + 8px);
+  width: 44px;
+  min-height: 44px;
+  color: #c8bfba;
+  font-size: 17px;
+}
+.actions {
+  width: 100%;
+  gap: 12px;
+  padding: 0 22px;
+  max-width: 465px;
+}
+.actions button {
+  min-height: 54px;
+  flex: 1;
+  border-radius: 16px;
+  font-size: 17px;
+}
+.actions .soft {
+  background: #18181c;
+  border-color: #474344;
+}
+.actions span {
+  font-size: 22px;
+}
+@media (max-height: 670px) {
+  .story {
+    padding-top: 14px;
+    padding-bottom: 15px;
+  }
+  .story .brand {
+    font-size: 17px;
+  }
+  .scene h1 {
+    font-size: 32px;
+    margin-bottom: 9px;
+  }
+  .scene p {
+    font-size: 14px;
+  }
+  .steps {
+    margin: 0;
+  }
+  .actions button {
+    min-height: 47px;
+  }
+}
+@media (min-width: 850px) and (min-height: 600px) {
+  .story {
+    max-width: 1060px;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    grid-template-rows: auto 1fr auto auto 1fr;
+    align-content: center;
+  }
+  .identity {
+    grid-area: 1/1/2/3;
+  }
+  .swipe {
+    display: contents;
+  }
+  .art {
+    grid-area: 2/1/6/2;
+    align-self: stretch;
+  }
+  .caption {
+    grid-area: 3/2;
+  }
+  .steps {
+    grid-area: 4/2;
+    justify-self: center;
+  }
+  .actions {
+    grid-area: 5/2;
+    align-self: start;
+    justify-self: center;
+  }
+  .scene h1 {
+    font-size: clamp(44px, 5vw, 65px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lift,
+  .wait span:before {
+    animation: none;
+  }
+  .panorama,
+  .scene,
+  .scene[aria-hidden="false"],
+  .step span {
+    transition: none;
+  }
+}
+.art .window {
+  position: relative;
+  overflow: hidden;
+  width: 100%;
+  height: 100%;
+  margin: auto;
+}
+.story .brand {
+  font-weight: 800;
+}
+.story .brand small {
+  font-weight: 650;
+}
+.story .pause {
+  font-family: system-ui, sans-serif;
+}
+.story .steps .clear {
+  box-shadow: none;
 }

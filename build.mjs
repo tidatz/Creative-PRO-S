@@ -19,3 +19,15 @@ await build({
     PUBLIC_KEY: JSON.stringify(key),
   },
 });
+
+await build({
+  stdin: {
+    contents:
+      'import {createClient} from "@supabase/supabase-js";window.DEClient=createClient;',
+    resolveDir: process.cwd(),
+  },
+  bundle: true,
+  minify: true,
+  target: "chrome95",
+  outfile: "public/sdk.js",
+});
