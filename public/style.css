@@ -2186,7 +2186,9 @@ dialog button:disabled {
   }
 }
 
-/* 3.8 maintenance: responsive cards, security and existing screens. */
+/* Digital Elites: responsive cards and learning workspace.
+   Use the available content width (including the desktop sidebar), not the
+   viewport alone, to decide how many cards can fit. */
 :root {
   --card-gap: clamp(12px, 1.6vw, 22px);
   --card-radius: 18px;
@@ -2395,6 +2397,44 @@ article > :last-child, .course > :last-child {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 175px), 1fr));
   gap: 10px;
 }
+.study .playerTools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+  padding: 12px 14px;
+  margin: 8px 0 16px;
+  border: 1px solid var(--line);
+  background: #171719;
+  border-radius: 12px;
+}
+.study .playerTools label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  margin: 0;
+}
+.study .playerTools select {
+  min-height: 36px;
+  width: auto;
+  padding: 6px 12px;
+  margin: 0;
+  font-size: 14px;
+}
+.study .playerTools input[type="checkbox"] {
+  width: 21px;
+  height: 21px;
+  min-height: 21px;
+  margin: 0;
+  padding: 0;
+  accent-color: var(--orange);
+}
+.study .playerTools button {
+  padding: 8px 12px;
+  min-height: 38px;
+  font-size: 13px;
+}
 .study .screenbox video {
   object-fit: contain;
 }
@@ -2442,9 +2482,40 @@ button:disabled { opacity: .55; cursor: not-allowed; }
   .inside .stats article:last-child strong { font-size: 21px; }
   .inside .course { padding: 14px; }
   .inside .shortcuts button { min-height: 48px; }
+  .study .playerTools { gap: 10px; padding: 12px; }
   .inside .brand .mark { width: 28px; height: 28px; }
   .inside header button.lang:not(.brand) { font-size: 11px; padding-inline: 6px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .inside .course { transition: none; }
 }
+.inside .countdown {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  padding: 6px 10px;
+  font-size: 13px;
+  font-weight: 650;
+  line-height: 1.35;
+  color: #ffd299;
+  background: #4a2d18;
+  border: 1px solid #8c5830;
+  border-radius: 9px;
+}
+#publish .fileStatus {
+  margin: 8px 0 0;
+  color: #a5dfb5;
+  font-size: 13px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+#publish .fileStatus:empty { display: none; }
+#publish .fileStatus.invalid { color: #ffad9a; }
+#publish .studio { min-width: 0; }
+#publish .studio .uploadField { width: 100%; }
+
+.learning progress { width:100%; margin:14px 0 8px; accent-color:var(--orange); }
+.learning details { padding:12px; margin-bottom:0; }
+.inside .course [data-action^="remove:"] { color:#ffad9a; }
+.inside [hidden] {display:none!important}
+.inside .course a.soft { text-align:center; white-space:normal; }
