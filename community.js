@@ -27,7 +27,7 @@ export function community({db,user,admin,t,esc,notice,fail,showDialog,dt,searchM
  const bucket=db.storage.from("de-chat");
  let rows=[],reply,file,rec,timer,recording=false,call,alive=true,sending=false,version=0,last="",preview,starting=false;
  const api=async(op,data={})=>{
-  if(!alive)throw Error("session_changed");
+  if(!alive&&op!=="leave")throw Error("session_changed");
   const r=await db.rpc("de_chat",{op,data});
   if(r.error)throw r.error;
   return r.data;
