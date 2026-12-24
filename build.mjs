@@ -1,3 +1,6 @@
+import { randomUUID } from "node:crypto";
+import { writeFileSync } from "node:fs";
+const release = randomUUID();
 import { build } from "esbuild";
 const { SUPABASE_URL: url, SUPABASE_PUBLISHABLE_KEY: key } = process.env;
 if (
@@ -12,6 +15,7 @@ await build({
   target: "chrome95",
   outfile: "public/app.js",
   define: {
+    DE_BUILD: JSON.stringify(release),
     SITE: JSON.stringify(
       process.env.CP_SITE || "https://creative-pros-tz.vercel.app",
     ),
@@ -37,3 +41,5 @@ await build({
 });
 
 await build({entryPoints:["call-check.js"],bundle:true,minify:true,target:"chrome95",outfile:"public/call-check.js"});
+
+writeFileSync("public/release.json", JSON.stringify({release}));
