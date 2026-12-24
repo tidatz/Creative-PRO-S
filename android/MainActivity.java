@@ -62,6 +62,8 @@ public class MainActivity extends Activity {
  }
  protected void onStop(){
   foreground=false;
+  if(pendingMedia!=null){pendingMedia.deny();pendingMedia=null;}
+  web.evaluateJavascript("window.dispatchEvent(new Event('de-background'))",null);
   if(authSignal!=null){
     android.os.CancellationSignal previous=authSignal;
     authSignal=null;prompting=false;previous.cancel();
@@ -76,6 +78,32 @@ public class MainActivity extends Activity {
   super.onResume();
   foreground=true;
   if(locked)unlock(false);
+ }
+ private PermissionRequest pendingMedia;
+ private boolean trusted(PermissionRequest request){
+  return foreground && ready && !locked && "https://creativepros.invalid/index.html".equals(web.getUrl())
+    && "https".equals(request.getOrigin().getScheme()) && "creativepros.invalid".equals(request.getOrigin().getHost())
+    && request.getOrigin().getPort()==-1;
+ }
+ private void mediaPermission(PermissionRequest request,boolean ask){
+  if(!trusted(request)||pendingMedia!=null){request.deny();return;}
+  java.util.ArrayList<String> missing=new java.util.ArrayList<>();
+  for(String resource:request.getResources()){
+   String permission;
+   if(PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(resource))permission=android.Manifest.permission.RECORD_AUDIO;
+   else if(PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(resource))permission=android.Manifest.permission.CAMERA;
+   else {request.deny();return;}
+   if(checkSelfPermission(permission)!=android.content.pm.PackageManager.PERMISSION_GRANTED)missing.add(permission);
+  }
+  if(missing.isEmpty())request.grant(request.getResources());
+  else if(ask){pendingMedia=request;requestPermissions(missing.toArray(new String[0]),36);}
+  else request.deny();
+ }
+ @Override public void onRequestPermissionsResult(int code,String[] permissions,int[] results){
+  super.onRequestPermissionsResult(code,permissions,results);
+  if(code==36&&pendingMedia!=null){
+   PermissionRequest current=pendingMedia;pendingMedia=null;mediaPermission(current,false);
+  }
  }
  WebView web;
  View expanded; WebChromeClient.CustomViewCallback exitVideo;
@@ -118,6 +146,8 @@ public class MainActivity extends Activity {
   s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);s.setSafeBrowsingEnabled(true);
   s.setJavaScriptEnabled(true);s.setDomStorageEnabled(true);s.setAllowFileAccess(false);s.setAllowContentAccess(false);
   web.setWebChromeClient(new WebChromeClient(){
+  @Override public void onPermissionRequest(PermissionRequest request){mediaPermission(request,true);}
+  @Override public void onPermissionRequestCanceled(PermissionRequest request){if(request==pendingMedia)pendingMedia=null;}
   public void onShowCustomView(View view,CustomViewCallback callback){
    if(locked||expanded!=null){callback.onCustomViewHidden();return;}
    expanded=view;exitVideo=callback;
