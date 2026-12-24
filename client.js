@@ -221,6 +221,156 @@ function filters(kind) {
     '"></div><p id="nothing" hidden>Hakuna matokeo.</p>'
   );
 }
+const tr = (a, b) => (en ? a : b);
+const storeMedia = () => db.storage.from("de-recordings");
+function roleButton(m) {
+  if (m.owner) return "<small>" + tr("Owner", "Mmiliki") + "</small>";
+  if (m.id === user.id) return "";
+  return btn(
+    "role:" + m.id,
+    m.admin
+      ? tr("Remove admin", "Ondoa usimamizi")
+      : tr("Make admin", "Mpe usimamizi"),
+    "soft role",
+  );
+}
+function courseList(items, admin = false) {
+  return [...items]
+    .sort(
+      (a, b) =>
+        (a.series || "\uffff").localeCompare(b.series || "\uffff", undefined, {
+          sensitivity: "base",
+        }) || (a.part || 0) - (b.part || 0),
+    )
+    .map((x) => session(x, admin))
+    .join("");
+}
+function studioFields() {
+  const series = [
+    ...new Set((state.sessions || []).map((x) => x.series).filter(Boolean)),
+  ];
+  return `<fieldset class="studio"><legend>${tr("Video or meeting link", "Video au kiungo cha mkutano")}</legend>
+ ${input("url", "Kiungo cha HTTPS", "url", edit?.url || "", 'placeholder="https://…"')}
+ <label>${tr("Upload recording", "Pakia rekodi")} · MP4 / WebM<input name="movie" type="file" accept="video/mp4,video/webm"></label>
+ <small>${tr("Up to 50 MB. Uploading a video saves this as a recording.", "Hadi MB 50. Ukipakia video kipindi kitahifadhiwa kama rekodi.")}</small>
+ ${edit?.video ? "<p>" + tr("Video saved. Add a link or select a file to replace it.", "Video ipo. Weka kiungo au chagua faili kuibadilisha.") + "</p>" : ""}
+ <label>${tr("Cover image", "Picha ya jalada")} · JPG / PNG / WebP (5 MB)<input name="artwork" type="file" accept="image/jpeg,image/png,image/webp"></label>
+ <img class="poster" ${edit?.cover ? 'data-cover="' + esc(edit.cover) + '"' : "hidden"} alt="">
+ </fieldset>
+ <fieldset class="studio"><legend>${tr("Course series · optional", "Mfululizo wa kozi · si lazima")}</legend>
+ ${input("series", tr("Course name", "Jina la kozi"), "text", edit?.series || "", 'maxlength=90 list=seriesList placeholder="Python"')}
+ <datalist id="seriesList">${series.map((s) => '<option value="' + esc(s) + '"></option>').join("")}</datalist>
+ ${input("part", tr("Part number", "Namba ya sehemu"), "number", edit?.part || "", "min=1 max=9999 step=1 placeholder=1")}
+ </fieldset>`;
+}
+async function posters() {
+  const imgs = Array.from(main.querySelectorAll("img[data-cover]"));
+  if (!imgs.length) return;
+  const { data } = await storeMedia().createSignedUrls(
+    [...new Set(imgs.map((x) => x.dataset.cover))],
+    3600,
+  );
+  for (const img of imgs) {
+    const src = data?.find((x) => x.path === img.dataset.cover)?.signedUrl;
+    if (src && img.isConnected && !img.dataset.preview) img.src = src;
+  }
+}
+main.addEventListener("change", (e) => {
+  const f = e.target.files?.[0];
+  if (!f) return;
+  if (e.target.name === "movie") {
+    main.querySelector("[name=replay]").value = "true";
+    main.querySelector("[name=url]").value = "";
+  }
+  if (
+    e.target.name === "artwork" &&
+    f.size <= 5242880 &&
+    /^image\/(jpeg|png|webp)$/.test(f.type)
+  ) {
+    const img = main.querySelector(".poster");
+    img.dataset.preview = "1";
+    img.hidden = false;
+    const r = new FileReader();
+    r.onload = () => (img.src = r.result);
+    r.readAsDataURL(f);
+  }
+});
+async function saveSession(d) {
+  const { movie, artwork } = d;
+  delete d.movie;
+  delete d.artwork;
+  d.series = d.series.trim() || null;
+  d.part = Number(d.part) || null;
+  if (!!d.series !== !!d.part)
+    return notice(
+      tr(
+        "Enter both course name and part number.",
+        "Weka jina la kozi na namba ya sehemu.",
+      ),
+    );
+  d.url = d.url.trim() || null;
+  if (movie.size) d.url = null;
+  if (d.url && !/^https:\/\//i.test(d.url))
+    return notice("Kiungo kianze na https://");
+  d.video = d.url ? null : edit?.video || null;
+  d.cover = edit?.cover || null;
+  if (!movie.size && !d.video && !d.url)
+    return notice(
+      tr("Choose a video or add a link.", "Chagua video au weka kiungo."),
+    );
+  if (
+    (movie.size &&
+      (!["video/mp4", "video/webm"].includes(movie.type) ||
+        movie.size > 52428800)) ||
+    (artwork.size &&
+      (!["image/jpeg", "image/png", "image/webp"].includes(artwork.type) ||
+        artwork.size > 5242880))
+  )
+    return notice(
+      tr("Check file type and size.", "Kagua aina na ukubwa wa faili."),
+    );
+  d.starts = new Date(d.starts + ":00+03:00").toISOString();
+  d.replay = !!(movie.size || d.video || d.replay === "true");
+  const previous = edit;
+  if (previous) d.id = previous.id;
+  const uploaded = [];
+  try {
+    for (const [key, file] of [
+      ["cover", artwork],
+      ["video", movie],
+    ]) {
+      if (!file.size) continue;
+      const path =
+        crypto.randomUUID() +
+        "." +
+        file.type.split("/")[1].replace("jpeg", "jpg");
+      const { error } = await storeMedia().upload(path, file, {
+        contentType: file.type,
+        upsert: false,
+      });
+      if (error) throw error;
+      uploaded.push(path);
+      d[key] = path;
+    }
+    await sync("publish", d, "admin");
+  } catch (e) {
+    if (uploaded.length) await storeMedia().remove(uploaded);
+    if (e.code === "23505")
+      return notice(
+        tr(
+          "This part number is already used in the course.",
+          "Namba hii ya sehemu tayari imetumika kwenye kozi.",
+        ),
+      );
+    throw e;
+  }
+  const stale = [previous?.video, previous?.cover].filter(
+    (x) => x && x !== d.video && x !== d.cover,
+  );
+  if (stale.length) await storeMedia().remove(stale);
+  notice(tr("Session saved.", "Kipindi kimehifadhiwa."));
+}
+
 function members() {
   return (
     "<h1>Orodha ya wanachama</h1>" +
@@ -262,7 +412,9 @@ function members() {
           (status === "Hai" ? "yes" : "") +
           '">' +
           status +
-          "</span></article>"
+          "</span>" +
+          roleButton(m) +
+          "</article>"
         );
       })
       .join("")
@@ -340,7 +492,7 @@ const badge = (x) =>
   "</span>";
 function session(s, admin = false) {
   const url = s.url && /^https:\/\//i.test(s.url) ? s.url : null;
-  return `<article data-item="${topic(s.title)}" class="course">${cover(s.title)}<small>${s.replay ? (en ? "RECORDING" : "REKODI") : Date.parse(s.starts) > Date.now() ? (en ? "UPCOMING" : "KIPINDI KIJACHO") : en ? "SESSION" : "KIPINDI"} · ${dt(s.starts)} EAT</small><h2>${esc(s.title)}</h2>${url ? '<a class="wide" rel="noopener noreferrer" href="' + esc(url) + '">' + ic("play-circle") + (s.replay ? "Tazama rekodi" : "Fungua kiungo cha kipindi") + "</a>" : btn("pay", "Lipia ili ufungue", "wide soft")}${admin ? btn("edit:" + s.id, "Hariri", "clear") + btn("remove:" + s.id, "Ondoa", "clear") : ""}</article>`;
+  return `<article data-item="${topic(s.title)}" class="course">${s.cover ? '<img class="poster" loading="lazy" alt="" data-cover="' + esc(s.cover) + '">' : cover(s.title)}${s.series ? '<p class="sequence" translate="no">' + esc(s.series) + " · " + tr("Part", "Sehemu") + " " + s.part + "</p>" : ""}<small>${s.replay ? (en ? "RECORDING" : "REKODI") : Date.parse(s.starts) > Date.now() ? (en ? "UPCOMING" : "KIPINDI KIJACHO") : en ? "SESSION" : "KIPINDI"} · ${dt(s.starts)} EAT</small><h2>${esc(s.title)}</h2>${s.video ? btn("watch:" + s.id, tr("Watch video", "Tazama video")) : url ? '<a class="wide" rel="noopener noreferrer" href="' + esc(url) + '">' + ic("play-circle") + (s.replay ? "Tazama rekodi" : "Fungua kiungo cha kipindi") + "</a>" : btn("pay", "Lipia ili ufungue", "wide soft")}${admin ? btn("edit:" + s.id, "Hariri", "clear") + btn("remove:" + s.id, "Ondoa", "clear") : ""}</article>`;
 }
 function dashboard() {
   const { me, active, recipient } = state,
@@ -436,7 +588,9 @@ function dashboard() {
             "</div>"
           : "") +
         '<section class="grid">' +
-        ((filter === "up" ? up : old).map((s) => session(s)).join("") ||
+        ((filter === "up"
+          ? up.map((s) => session(s)).join("")
+          : courseList(old)) ||
           "<article>Hakuna vipindi kwenye sehemu hii bado.</article>") +
         "</section>"
       );
@@ -536,7 +690,7 @@ function dashboard() {
           "</details><h2>Vipindi</h2>" +
           btn("new", "Ongeza kipindi") +
           '<section class="grid">' +
-          (sessions.map((s) => session(s, true)).join("") ||
+          (courseList(sessions, true) ||
             "<p>Hakuna vipindi kwenye sehemu hii bado.</p>") +
           "</section>"
         );
@@ -565,7 +719,7 @@ function dashboard() {
                       .slice(0, 16)
                   : "",
               ) +
-              input("url", "Kiungo cha HTTPS", "url", edit?.url) +
+              studioFields() +
               '<label>Aina<select name="replay"><option value="false">Moja kwa moja</option><option value="true" ' +
               (edit?.replay ? "selected" : "") +
               ">Rekodi</option></select></label>",
@@ -672,6 +826,7 @@ function render() {
     refresh();
   });
   localize(main);
+  posters().catch(() => {});
 }
 function switchLanguage() {
   const y = scrollY,
@@ -679,13 +834,15 @@ function switchLanguage() {
   const saved = Array.from(main.querySelectorAll("input,select"), (x) => [
     x.value,
     x.checked,
+    x.files,
   ]);
   const current = main.dataset.filter;
   change();
   render();
   main.querySelectorAll("input,select").forEach((x, i) => {
     if (saved[i]) {
-      x.value = saved[i][0];
+      if (x.type === "file") x.files = saved[i][2];
+      else x.value = saved[i][0];
       if (x.type === "checkbox") x.checked = saved[i][1];
     }
   });
@@ -977,12 +1134,36 @@ async function act(k, d, el) {
     scrollTo(0, document.body.scrollHeight);
     return;
   }
-  if (k === "publish") {
-    if (!/^https:\/\//i.test(d.url)) return notice("Kiungo kianze na https://");
-    d.starts = new Date(d.starts + ":00+03:00").toISOString();
-    d.replay = d.replay === "true";
-    if (edit) d.id = edit.id;
-    return sync(k, d, "admin");
+  if (k === "publish") return saveSession(d);
+  if (k.startsWith("role:") && state.me.admin) {
+    const m = state.members.find((x) => x.id === k.slice(5));
+    if (!m || m.owner || m.id === user.id) return;
+    const question = m.admin
+      ? tr("Remove all admin access for", "Ondoa ruhusa zote za usimamizi kwa")
+      : tr(
+          "Grant full admin access, including payments and appointing other admins, to",
+          "Toa usimamizi kamili pamoja na kuona malipo na kuteua wasimamizi wengine kwa",
+        );
+    if (confirm(question + " " + m.name + " (" + m.id + ")?"))
+      await sync(
+        m.admin ? "revoke_admin" : "grant_admin",
+        { target: m.id },
+        "members",
+      );
+    return;
+  }
+  if (k.startsWith("watch:")) {
+    const s = state.sessions.find((x) => String(x.id) === k.slice(6));
+    if (!s?.video) return;
+    const { data, error } = await storeMedia().createSignedUrl(s.video, 7200);
+    if (error) throw error;
+    const modal = showDialog(
+      '<h2 translate="no">' +
+        esc(s.title) +
+        '</h2><video playsinline controls preload="metadata"></video>',
+    );
+    modal.querySelector("video").src = data.signedUrl;
+    return;
   }
   if (d) {
     await sync(k, d);
@@ -992,7 +1173,12 @@ async function act(k, d, el) {
   const [op, num] = k.split(":"),
     id = Number(num);
   if (["remove", "moderate"].includes(op)) {
-    if (confirm(t("Ondoa taarifa hii?"))) await sync(op, { id });
+    if (confirm(t("Ondoa taarifa hii?"))) {
+      const old = op === "remove" && state.sessions?.find((x) => x.id == id);
+      await sync(op, { id });
+      if (old?.video || old?.cover)
+        await storeMedia().remove([old.video, old.cover].filter(Boolean));
+    }
     return;
   }
   if (k === "new" || op === "edit") {

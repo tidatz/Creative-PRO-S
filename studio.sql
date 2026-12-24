@@ -1,0 +1,81 @@
+create table cp_private.delegates(member uuid primary key references cp_private.members on delete cascade, granted_by uuid not null, granted_at timestamptz default now());
+create table cp_private.role_events(actor uuid,target uuid,action text,at_time timestamptz default now());
+alter table cp_private.sessions alter column url drop not null,
+ add column video text, add column cover text, add column series text, add column part integer,
+ add constraint de_source check ((url is not null) <> (video is not null) and (video is null or (replay and video ~ '^[a-f0-9-]{36}[.](mp4|webm)$'))),
+ add constraint de_cover check (cover is null or cover ~ '^[a-f0-9-]{36}[.](jpg|png|webp)$'),
+ add constraint de_series check ((series is null and part is null) or (series is not null and length(series) between 1 and 90 and part is not null and part between 1 and 9999));
+create unique index de_sequence on cp_private.sessions(lower(series),part);
+create function cp_private.is_admin(who uuid) returns boolean language sql stable security definer set search_path='' as $$
+ select exists(select 1 from auth.users u join cp_private.members m on m.id=u.id where u.id=who and u.deleted_at is null and u.email_confirmed_at is not null and
+ (exists(select from cp_private.owners where email=lower(u.email)) or exists(select from cp_private.delegates where member=u.id)))
+$$;
+create or replace function public.cp_active() returns boolean language sql stable security definer set search_path='' as $$
+ select cp_private.is_admin(auth.uid()) or exists(select from cp_private.members m join auth.users u on u.id=m.id where m.id=auth.uid() and u.deleted_at is null and u.email_confirmed_at is not null and m.expires>now())
+$$;
+insert into storage.buckets(id,name,public,file_size_limit,allowed_mime_types) values('de-recordings','de-recordings',false,52428800,array['video/mp4','video/webm','image/jpeg','image/png','image/webp']);
+create function public.de_file(action text,path text) returns boolean language sql stable security definer set search_path='' as $$
+ select case when action='upload' then cp_private.is_admin(auth.uid()) and path ~ '^[a-f0-9-]{36}[.](mp4|webm|jpg|png|webp)$'
+ when action='read' then cp_private.is_admin(auth.uid()) or (public.cp_active() and exists(select from cp_private.sessions where video=path or cover=path))
+ when action='clean' then cp_private.is_admin(auth.uid()) and not exists(select from cp_private.sessions where video=path or cover=path) else false end
+$$;
+revoke all on function public.de_file(text,text) from public,anon;
+grant execute on function public.de_file(text,text) to authenticated;
+create policy de_insert on storage.objects for insert to authenticated with check(bucket_id='de-recordings' and public.de_file('upload',name));
+create policy de_read on storage.objects for select to authenticated using(bucket_id='de-recordings' and public.de_file('read',name));
+create policy de_clean on storage.objects for delete to authenticated using(bucket_id='de-recordings' and public.de_file('clean',name));
+create or replace function public.cp_app(op text, data jsonb default '{}') returns jsonb
+language plpgsql security definer set search_path='' set timezone='Africa/Dar_es_Salaam' as $$
+declare uid uuid:=auth.uid(); me cp_private.members; pay cp_private.payments;
+dest text; allowed boolean;
+begin
+ if uid is null or not exists(select 1 from auth.users where id=uid and email_confirmed_at is not null) then raise exception 'confirm_email'; end if;
+ select * into me from cp_private.members where id=uid;
+ if op='join' then
+ if data->>'terms' is distinct from '2026-12-24' then raise exception 'terms_required'; end if;
+ insert into cp_private.terms_log(member,version) values(uid,'2026-12-24') on conflict do nothing;
+ insert into cp_private.members(id,name) values(uid,trim(data->>'name')) on conflict do nothing;
+ select * into me from cp_private.members where id=uid;
+ end if;
+ if me.id is null then return '{"join":true}'; end if;
+ me.admin:=cp_private.is_admin(uid);
+ update cp_private.members set admin=me.admin where id=uid and admin is distinct from me.admin;
+ if op in ('grant_admin','revoke_admin') then
+ if not me.admin or uid=(data->>'target')::uuid then raise exception 'forbidden'; end if;
+ perform 1 from cp_private.members m join auth.users u on u.id=m.id where m.id=(data->>'target')::uuid and u.email_confirmed_at is not null and u.deleted_at is null and not exists(select from cp_private.owners where email=lower(u.email)) for update of m;
+ if not found then raise exception 'forbidden'; end if;
+ if op='grant_admin' then
+ insert into cp_private.delegates(member,granted_by) values((data->>'target')::uuid,uid) on conflict do nothing;
+ else delete from cp_private.delegates where member=(data->>'target')::uuid; end if;
+ update cp_private.members set admin=(op='grant_admin') where id=(data->>'target')::uuid;
+ insert into cp_private.role_events(actor,target,action) values(uid,(data->>'target')::uuid,op);
+ end if;
+ allowed:=public.cp_active();
+
+ if op='send' then
+ if not allowed then raise exception 'expired'; end if;
+ perform 1 from cp_private.members where id=uid for update;
+ if exists(select 1 from public.cp_messages where sender=uid and sent>clock_timestamp()-interval '1 second') then raise exception 'slow'; end if;
+ insert into public.cp_messages(sender,name,body) values(uid,me.name,trim(data->>'body'));
+ return 'true';
+ elsif op='rename' then
+ update cp_private.members set name=trim(data->>'name') where id=uid returning * into me;
+ elsif op in ('publish','remove','moderate') then
+ if not me.admin then raise exception 'forbidden'; end if;
+ if op='publish' then
+ if not (data ? 'video') and data ? 'id' and exists(select from cp_private.sessions where id=(data->>'id')::bigint and (video is not null or series is not null or cover is not null)) then raise exception 'update_app'; end if;
+ if exists(select from (values (data->>'video'),(data->>'cover')) v(path) where path is not null and not exists(select from storage.objects o where o.bucket_id='de-recordings' and o.name=path)) then raise exception 'missing_file'; end if;
+ if data ? 'id' then
+ update cp_private.sessions set title=data->>'title',starts=(data->>'starts')::timestamptz,url=data->>'url',replay=(data->>'replay')::boolean,video=data->>'video',cover=data->>'cover',series=nullif(trim(data->>'series'),''),part=(data->>'part')::int where id=(data->>'id')::bigint;
+ if not found then raise exception 'missing_session'; end if;
+ else
+ insert into cp_private.sessions(title,starts,url,replay,video,cover,series,part) values(data->>'title',(data->>'starts')::timestamptz,data->>'url',(data->>'replay')::boolean,data->>'video',data->>'cover',nullif(trim(data->>'series'),''),(data->>'part')::int);
+ end if;
+ elsif op='moderate' then delete from public.cp_messages where id=(data->>'id')::bigint;
+ else delete from cp_private.sessions where id=(data->>'id')::bigint; end if;
+ end if;
+ return jsonb_build_object('me',to_jsonb(me),'active',allowed,
+ 'members',case when me.admin then (select jsonb_agg(to_jsonb(m)||jsonb_build_object('admin',cp_private.is_admin(m.id),'owner',exists(select from cp_private.owners o join auth.users u on lower(u.email)=o.email where u.id=m.id)) order by m.name) from cp_private.members m) end,
+ 'payments',(select jsonb_agg(to_jsonb(p)||jsonb_build_object('name',m.name) order by p.sent desc) from cp_private.payments p join cp_private.members m on m.id=p.member where p.member=uid or me.admin),
+ 'sessions',(select jsonb_agg(case when allowed then to_jsonb(s) else to_jsonb(s)-'url'-'video'-'cover' end order by s.starts desc) from cp_private.sessions s));
+end $$;

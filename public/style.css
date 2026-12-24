@@ -1621,3 +1621,10 @@ header .brand {
 .inside .panels article.passcard .status {
   font-size: 28px;
 }
+.member.line{flex-wrap:wrap}
+.member .role{width:100%;font-size:14px;min-height:42px}
+.studio{border:1px solid #433933;padding:16px;border-radius:17px;margin:20px 0}
+.studio legend,.sequence{color:#ffad46;font-weight:700}
+.studio input[type=file]{height:auto;padding:12px 8px;font-size:14px}
+.poster,dialog video{width:100%;display:block;aspect-ratio:16/9;object-fit:cover;border-radius:14px;background:#121212;margin-bottom:12px}
+dialog video{object-fit:contain}

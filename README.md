@@ -1,10 +1,10 @@
 # Digital Elites by Creative PRO’S
 
-Toleo 3.4 la Android na kivinjari. Uanachama ni TSh 2,000 kwa mwezi wa kalenda. Kila malipo huanzishwa na mwanachama. Hakuna makato ya moja kwa moja.
+Toleo 3.5 la Android na kivinjari. Uanachama ni TSh 2,000 kwa mwezi wa kalenda. Kila malipo huanzishwa na mwanachama. Hakuna makato ya moja kwa moja.
 
 ## Kuanza kwenye Android
 
-Pakua DigitalElites-3.4.apk kutoka kwenye ujumbe wa mradi. Toleo hili linaweza kusasisha Digital Elites 3.0. Creative PRO’S 2.0 ina kitambulisho kingine. Ingia kwa akaunti yako iliyothibitishwa. Wasifu una njia ya kubadili jina na kutoka. Taarifa za malipo na ratiba zinapatikana kwa kugusa kengele ukiwa ndani ya app.
+Pakua DigitalElites-3.5.apk kutoka kwenye ujumbe wa mradi. Toleo hili linaweza kusasisha Digital Elites 3.0. Creative PRO’S 2.0 ina kitambulisho kingine. Ingia kwa akaunti yako iliyothibitishwa. Wasifu una njia ya kubadili jina na kutoka. Taarifa za malipo na ratiba zinapatikana kwa kugusa kengele ukiwa ndani ya app.
 
 ## Muundo wa mradi
 
@@ -52,3 +52,8 @@ Onboarding photos from Pexels (3184291, 3184298, 5905709) for illustration.
 
 ## 3.4
 English is the default. The language button switches to Kiswahili and stores the choice locally. Each password field has an independent reveal button. Admin accounts land on the community overview, members on their personal dashboard. No database changes from 3.3.
+
+## 3.5
+For an existing 3.4 database apply studio.sql once. Fresh installations use only schema.sql.
+Admin > Members lets a full admin grant or revoke admin rights for a member. Check the member ID before confirming. Delegates can appoint others. Revocation does not revoke appointments they made. The owner is protected. Role events are recorded privately.
+Admin > + Session accepts an HTTPS URL or an MP4/WebM recording up to 50 MiB, plus a JPG, PNG or WebP cover up to 5 MiB. Use compatible codecs. No transcoding. Keep the app open during upload. Use a link for larger recordings. Storage quotas apply. Files are private with temporary signed links (video 2 hours, covers 1 hour). Existing signed links may remain usable until expiration. Course name and part must be supplied together. Use the same name for each part. Replays are sorted by course and part.

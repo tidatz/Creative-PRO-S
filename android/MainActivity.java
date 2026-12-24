@@ -7,6 +7,14 @@ import android.graphics.Color;
 import java.io.*;
 public class MainActivity extends Activity {
  WebView web;
+ ValueCallback<android.net.Uri[]> chooser;
+ protected void onActivityResult(int request,int result,android.content.Intent data){
+  super.onActivityResult(request,result,data);
+  if(request!=35 || chooser==null)return;
+  android.net.Uri uri=result==RESULT_OK && data!=null?data.getData():null;
+  chooser.onReceiveValue(uri!=null && "content".equals(uri.getScheme())?new android.net.Uri[]{uri}:null);
+  chooser=null;
+ }
  boolean ready;
  String pending;
  private void receive(android.content.Intent intent){
@@ -36,7 +44,18 @@ public class MainActivity extends Activity {
   }
   WebSettings s=web.getSettings();
   s.setJavaScriptEnabled(true);s.setDomStorageEnabled(true);s.setAllowFileAccess(false);s.setAllowContentAccess(false);
-  web.setWebChromeClient(new WebChromeClient());
+  web.setWebChromeClient(new WebChromeClient(){
+  public boolean onShowFileChooser(WebView v,ValueCallback<android.net.Uri[]> callback,FileChooserParams params){
+   if(!"https://creativepros.invalid/index.html".equals(v.getUrl()))return false;
+   if(chooser!=null)chooser.onReceiveValue(null);
+   chooser=callback;
+   android.content.Intent i=new android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT);
+   i.addCategory(android.content.Intent.CATEGORY_OPENABLE);
+   i.setType("*/*");i.putExtra(android.content.Intent.EXTRA_MIME_TYPES,params.getAcceptTypes());
+   try{startActivityForResult(i,35);}catch(android.content.ActivityNotFoundException ex){callback.onReceiveValue(null);chooser=null;}
+   return true;
+  }
+ });
   web.setWebViewClient(new WebViewClient(){
    public void onPageFinished(WebView v,String url){
     ready="https://creativepros.invalid/index.html".equals(url);deliver();

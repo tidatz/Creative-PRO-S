@@ -1,4 +1,4 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="tz.digitalelites.community" android:versionName="3.4" android:versionCode="7">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="tz.digitalelites.community" android:versionName="3.5" android:versionCode="8">
 <uses-permission android:name="android.permission.INTERNET"/>
 <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35"/>
 <application android:label="Digital Elites" android:icon="@drawable/logo" android:allowBackup="false" android:usesCleartextTraffic="false" android:theme="@android:style/Theme.Material.Light.NoActionBar">

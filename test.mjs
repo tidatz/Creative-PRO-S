@@ -6,7 +6,7 @@ const id = (n) => "00000000-0000-4000-8000-00000000000" + n;
 await db.exec(`create role anon;create role authenticated;create schema auth;create table auth.users(id uuid primary key,email_confirmed_at timestamptz,email text,deleted_at timestamptz);
 insert into auth.users(id,email_confirmed_at) values ('${id(1)}',now()),('${id(2)}',now()),('${id(3)}',now());
 create function auth.uid() returns uuid language sql as $$ select current_setting('cp.id')::uuid $$;
-create publication supabase_realtime;`);
+create publication supabase_realtime;create schema storage;create table storage.buckets(id text,name text,public boolean,file_size_limit bigint,allowed_mime_types text[]);create table storage.objects(bucket_id text,name text);`);
 await db.exec(readFileSync("schema.sql", "utf8"));
 const as = (n) =>
   db.exec("reset role; set role authenticated; set cp.id='" + id(n) + "'");
@@ -79,5 +79,16 @@ await db.exec(
 await as(2);
 assert.equal(await messages(), 0);
 await assert.rejects(db.exec("update cp_private.members set admin=true"));
+await as(2);
+await assert.rejects(rpc("grant_admin",{target:id(2)}),/forbidden/);
+await as(1);await rpc("grant_admin",{target:id(2)});
+await as(2);assert.equal((await rpc()).me.admin,true);
+await assert.rejects(rpc("revoke_admin",{target:id(1)}),/forbidden/);
+const lesson={title:"Intro",starts:new Date(),url:"https://example.org",series:"Basics",part:1,replay:true};
+await rpc("publish",lesson);
+await assert.rejects(rpc("publish",lesson),/duplicate/);
+await rpc("grant_admin",{target:id(3)});
+await as(1);await rpc("revoke_admin",{target:id(2)});
+await as(2);await assert.rejects(rpc("publish",{...lesson,part:2}),/forbidden/);
 await db.close();
 console.log("PASS");
