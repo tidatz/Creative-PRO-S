@@ -6,6 +6,46 @@ import android.view.*;
 import android.graphics.Color;
 import java.io.*;
 public class MainActivity extends Activity {
+ private boolean prompting=false, locked=false;
+ private boolean enabledLock(){return getSharedPreferences("guard",MODE_PRIVATE).getBoolean("enabled",false);}
+ public class DeviceGuard {
+  @JavascriptInterface public boolean enabled(){return enabledLock();}
+  @JavascriptInterface public void toggle(){runOnUiThread(()->{if(ready&&!locked&&!prompting)unlock(true);});}
+ }
+ private void unlock(boolean toggle){
+  if(android.os.Build.VERSION.SDK_INT<30 || prompting)return;
+  prompting=true;
+  new android.hardware.biometrics.BiometricPrompt.Builder(this)
+    .setTitle("Digital Elites")
+    .setSubtitle(toggle?(enabledLock()?"Disable app lock / Zima kufuli":"Enable app lock / Washa kufuli"):"Unlock / Fungua")
+    .setAllowedAuthenticators(android.hardware.biometrics.BiometricManager.Authenticators.BIOMETRIC_STRONG | android.hardware.biometrics.BiometricManager.Authenticators.DEVICE_CREDENTIAL)
+    .build().authenticate(new android.os.CancellationSignal(),getMainExecutor(),new android.hardware.biometrics.BiometricPrompt.AuthenticationCallback(){
+      public void onAuthenticationSucceeded(android.hardware.biometrics.BiometricPrompt.AuthenticationResult result){
+       prompting=false;locked=false;
+       if(toggle)getSharedPreferences("guard",MODE_PRIVATE).edit().putBoolean("enabled",!enabledLock()).commit();
+       web.setVisibility(View.VISIBLE);
+       if(enabledLock())getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+       else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE);
+       web.evaluateJavascript("window.guardUpdated && window.guardUpdated()",null);
+      }
+      public void onAuthenticationError(int err,CharSequence message){
+       prompting=false;
+       android.widget.Toast.makeText(MainActivity.this,message,android.widget.Toast.LENGTH_SHORT).show();
+       if(locked)finish();
+      }
+    });
+ }
+ protected void onStop(){
+  if(enabledLock()){
+   locked=true;closeVideo();web.setVisibility(View.INVISIBLE);
+   web.evaluateJavascript("document.querySelectorAll('video').forEach(v=>v.pause())",null);
+  }
+  super.onStop();
+ }
+ protected void onResume(){
+  super.onResume();
+  if(locked)unlock(false);
+ }
  WebView web;
  View expanded; WebChromeClient.CustomViewCallback exitVideo;
  ValueCallback<android.net.Uri[]> chooser;
@@ -44,6 +84,7 @@ public class MainActivity extends Activity {
    });
   }
   WebSettings s=web.getSettings();
+  s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);s.setSafeBrowsingEnabled(true);
   s.setJavaScriptEnabled(true);s.setDomStorageEnabled(true);s.setAllowFileAccess(false);s.setAllowContentAccess(false);
   web.setWebChromeClient(new WebChromeClient(){
   public void onShowCustomView(View view,CustomViewCallback callback){
@@ -82,6 +123,10 @@ public class MainActivity extends Activity {
     return new WebResourceResponse("text/plain","UTF-8",null);
    }
   });
+  if(android.os.Build.VERSION.SDK_INT>=30){
+    web.addJavascriptInterface(new DeviceGuard(),"DeviceGuard");
+    if(enabledLock()){locked=true;web.setVisibility(View.INVISIBLE);getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);}
+  }
   setContentView(root);receive(getIntent());web.loadUrl("https://creativepros.invalid/index.html");
  }
  private void closeVideo(){

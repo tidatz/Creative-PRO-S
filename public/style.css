@@ -1924,6 +1924,84 @@ dialog button:disabled {
     display: none;
   }
 }
-.artFallback{display:grid;place-items:center;background:radial-gradient(ellipse at top right,#8e411c,transparent 74%),linear-gradient(115deg,#1c1817,#25190e)}
-.artFallback i{color:#ffb84c;font-size:52px}
-.screenbox .artFallback{display:grid}
+.artFallback {
+  display: grid;
+  place-items: center;
+  background:
+    radial-gradient(ellipse at top right, #8e411c, transparent 74%),
+    linear-gradient(115deg, #1c1817, #25190e);
+}
+.artFallback i {
+  color: #ffb84c;
+  font-size: 52px;
+}
+.screenbox .artFallback {
+  display: grid;
+}
+.security {
+  max-width: 680px;
+  margin: auto;
+}
+.security article {
+  background: linear-gradient(140deg, #201c19, #141417);
+  padding: 18px;
+  border-radius: 19px;
+}
+.security button.wide {
+  margin: 12px 0 0;
+}
+.security .device {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  border-top: 1px solid #3b3431;
+  margin-top: 16px;
+  padding-top: 16px;
+}
+.security small {
+  display: block;
+  line-height: 1.5;
+  color: #c4bfba;
+}
+.security .device button {
+  padding: 10px;
+  font-size: 13px;
+}
+.security .qr {
+  width: 185px;
+  margin: 15px auto;
+  display: block;
+  background: white;
+  padding: 8px;
+  border-radius: 10px;
+}
+.security code {
+  display: block;
+  overflow-wrap: anywhere;
+  color: #ffc16b;
+  user-select: all;
+}
+.security button.danger {
+  color: #ff8989;
+}
+.fields form label.remember {
+  display: flex;
+  align-items: center;
+  font-size: 14px;
+  gap: 8px;
+  margin: 10px 0;
+}
+.fields form label.remember input[type="checkbox"] {
+  width: 20px;
+  min-height: 20px;
+  height: 20px;
+  accent-color: #ff9911;
+  margin: 0;
+  padding: 0;
+}
+.fields button.clear.wide {
+  font-size: 14px;
+  padding: 6px;
+  min-height: 38px;
+}

@@ -99,6 +99,16 @@ module.exports = async function handler(req, res) {
       headers: { apikey: env.SUPABASE_PUBLISHABLE_KEY, authorization },
     });
     if (!user.id || !user.email_confirmed_at) return send(403, "login");
+    const allowed = await call(env.SUPABASE_URL + "/rest/v1/rpc/de_access", {
+      method: "POST",
+      headers: {
+        apikey: env.SUPABASE_PUBLISHABLE_KEY,
+        authorization,
+        "Content-Type": "application/json",
+      },
+      body: "{}",
+    });
+    if (allowed !== true) return send(403, "login");
     const who = user.id;
     const { phone, first, last, ref } = req.body;
     if (ref) return send(200, await verify(ref, who));

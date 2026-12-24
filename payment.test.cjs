@@ -22,6 +22,7 @@ global.fetch = async (url, opts) => {
       email_confirmed_at: "today",
       email: "test@example.com",
     };
+  else if(url.endsWith("/de_access"))reply=true;
   else if (url.endsWith("/cp_gateway")) {
     const { action } = JSON.parse(opts.body);
     if (action === "settle") settled++;

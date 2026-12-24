@@ -91,6 +91,25 @@ function notice(t) {
 }
 function fail(e) {
   let m = e.message || "";
+  if (m.includes("session_revoked"))
+    return notice(
+      tr("Session ended. Log in again.", "Kipindi kimeisha. Ingia tena."),
+    );
+  if (m.includes("recent_login"))
+    return notice(
+      tr(
+        "Log out and log back in before deleting.",
+        "Toka kisha ingia tena kabla ya kufuta.",
+      ),
+    );
+  if (m.includes("need_mfa")) return;
+  if (e.code?.startsWith("mfa_"))
+    return notice(
+      tr(
+        "Authenticator setup unavailable. Check your account settings.",
+        "Huduma ya authenticator haipatikani. Kagua mipangilio.",
+      ),
+    );
   if (m.includes("pending_payment"))
     return notice(
       tr(
@@ -131,7 +150,17 @@ async function rpc(op = "read", data = {}) {
     db.auth.signOut({ scope: "local" }).catch(() => {});
     throw Error("removed");
   }
-  if (r.error?.message.includes("account_blocked")) {
+  if (r.error?.message.includes("need_mfa")) {
+    await factors();
+    state = null;
+    screen = "verify2";
+    render();
+    throw r.error;
+  }
+  if (
+    r.error?.message.includes("account_blocked") ||
+    r.error?.message.includes("session_revoked")
+  ) {
     state = null;
     user = null;
     screen = "login";
@@ -218,7 +247,128 @@ window.receiveCode = async (code) => {
     fail(e);
   }
 };
+let devices = [],
+  factor,
+  setup,
+  recovering = false,
+  verifyEmail = "",
+  checkingAccess = false;
+window.guardUpdated = () => {
+  if (screen === "security") render();
+  checkAccess();
+};
+const sessionStore = {
+  getItem: (k) => sessionStorage.getItem(k) ?? localStorage.getItem(k),
+  setItem(k, v) {
+    const memory = sessionStorage.getItem("de:temp") === "1";
+    (memory ? sessionStorage : localStorage).setItem(k, v);
+    (memory ? localStorage : sessionStorage).removeItem(k);
+  },
+  removeItem(k) {
+    sessionStorage.removeItem(k);
+    localStorage.removeItem(k);
+  },
+};
+function privacy() {
+  return showDialog(
+    en
+      ? `<h2>Privacy policy</h2><p>Digital Elites by Creative PRO’S · 24 December 2026</p><h3>What we use</h3><p>We use your email, profile, consent, payment history, learning progress, session dates and device type to deliver membership, secure access and resolve support requests. This device stores language, preferences and login tokens. Choosing temporary access limits token storage to this browser session. Android checks your screen lock locally. We do not receive biometric data.</p><h3>Who can see it</h3><p>Members see your display name and chat messages. Administrators manage members, content and payment records. We use Supabase for accounts and storage, Vercel for hosting and Snippe for payment requests including name, email and phone. Google provides authorised details if enabled. Authentication is shared with TIDA services.</p><h3>Your choices</h3><p>Use Profile → Security to disconnect devices or delete a member profile. We remove messages, progress, profile, device and consent records on deletion. Payment and administration logs remain for accounting and dispute review. This does not delete other TIDA accounts. Contact tidatzsupport@gmail.com for access, corrections, retention or erasure requests.</p>`
+      : `<h2>Sera ya faragha</h2><p>Digital Elites by Creative PRO’S · 24 Desemba 2026</p><h3>Matumizi</h3><p>Tunatumia barua pepe, wasifu, ridhaa, malipo, maendeleo ya masomo, tarehe za kuingia na aina ya kifaa kutoa na kulinda huduma. Kifaa huhifadhi lugha, mapendeleo na taarifa za kuingia. Ukiondoa chaguo la kukumbukwa, taarifa za kuingia huhifadhiwa kwa kipindi hiki cha kivinjari tu. Android hukagua kufuli kwenye simu. Hatupokei taarifa za kibayometriki.</p><h3>Wanaoziona</h3><p>Wanachama wanaona jina na ujumbe wa gumzo. Wasimamizi husimamia wanachama, maudhui na taarifa za malipo. Supabase huhifadhi taarifa na akaunti, Vercel huendesha huduma na Snippe hushughulikia malipo kwa jina, barua pepe na simu. Google ikiwashwa hutupatia taarifa ulizoruhusu. Akaunti ya kuingia hutumiwa pia na huduma za TIDA.</p><h3>Chaguo lako</h3><p>Wasifu → Usalama hukuwezesha kuondoa vifaa au kufuta uanachama. Ujumbe, maendeleo, wasifu, historia ya vifaa na ridhaa hufutwa. Kumbukumbu za malipo na usimamizi hubaki kwa hesabu na migogoro. Huduma nyingine za TIDA hazifutwi. Kwa maombi ya kuona, kusahihisha au kufuta taarifa wasiliana na tidatzsupport@gmail.com.</p>`,
+  );
+}
+const codeInput = () =>
+  input(
+    "code",
+    tr("6-digit code", "Msimbo wa tarakimu 6"),
+    "text",
+    "",
+    "required pattern=[0-9]{6} inputmode=numeric autocomplete=one-time-code maxlength=6",
+  );
+const secTitle = () => tr("Account security", "Usalama wa akaunti");
+function securityView() {
+  const ours = factor?.friendly_name?.startsWith("Digital Elites ");
+  return `<section class="security"><div class="eyebrow">Digital Elites</div><h1>${secTitle()}</h1>
+ <article><h3>${ic("shield-checkmark")} ${tr("Two-step verification", "Uthibitisho wa hatua mbili")}</h3>
+ <p>${factor ? tr("Authenticator enabled", "Authenticator imewashwa") : tr("Use a code from your authenticator app after your password.", "Baada ya nenosiri, tumia msimbo wa app ya uthibitisho.")}</p>
+ ${factor ? (ours ? btn("disable2", tr("Turn off 2FA", "Zima 2FA"), "wide soft") : "") : btn("enable2", tr("Set up 2FA", "Weka 2FA"))}
+ ${native && window.DeviceGuard ? btn("guard", window.DeviceGuard.enabled() ? tr("Turn off app lock", "Zima kufuli la app") : tr("Enable Android app lock", "Washa kufuli la Android"), "wide soft") : ""}
+ ${btn("resetLink", tr("Email password reset link", "Tuma kiungo cha kubadili nenosiri"), "wide clear")}</article>
+ <article><h3>${tr("Devices & sign-in history", "Vifaa na historia ya kuingia")}</h3>
+ <small>${tr("Last 30 Digital Elites sessions · EAT", "Vipindi 30 vya karibuni · EAT")}</small>
+ ${devices.map((x) => `<div class="device"><div><strong>${esc(x.device)} · ${x.here ? tr("This device", "Kifaa hiki") : x.valid ? tr("Active", "Hai") : tr("Ended", "Imeisha")}</strong><small>${dt(x.started)}</small><small>${tr("Last seen", "Mwisho")} · ${dt(x.seen)}</small></div>${x.valid && !x.here ? btn("end:" + x.sid, tr("Disconnect", "Ondoa"), "soft") : ""}</div>`).join("")}</article>
+ ${btn("privacy", tr("Privacy policy", "Sera ya faragha"), "wide soft")}
+ ${!state.me.admin ? btn("removeSelf", tr("Delete my membership", "Futa uanachama wangu"), "wide clear danger") : ""}</section>`;
+}
+function challengeView() {
+  return (
+    '<section class="narrow security"><h1>' +
+    tr("Two-step verification", "Uthibitisho wa hatua mbili") +
+    "</h1>" +
+    (setup
+      ? "<p>" +
+        tr(
+          "Scan or enter this key in your authenticator. Keep it private and back up your authenticator before continuing.",
+          "Changanua au ingiza ufunguo huu kwenye authenticator. Ufiche na uhifadhi nakala salama ya authenticator kabla ya kuendelea.",
+        ) +
+        '</p><img class="qr" src="' +
+        esc(setup.qr_code) +
+        '" alt="QR"><code>' +
+        esc(setup.secret) +
+        "</code>"
+      : "<p>" +
+        tr(
+          "Enter the code from your authenticator.",
+          "Ingiza msimbo kutoka kwenye authenticator.",
+        ) +
+        "</p>") +
+    form("verify2", codeInput(), tr("Verify", "Thibitisha")) +
+    btn(
+      setup ? "cancel2" : "logout",
+      setup ? tr("Cancel", "Ghairi") : "Toka",
+      "wide soft",
+    ) +
+    "</section>"
+  );
+}
+async function factors() {
+  const r = await db.auth.mfa.listFactors();
+  if (r.error) throw r.error;
+  factor = r.data.totp.find((f) => f.status === "verified");
+}
+async function openSecurity() {
+  await factors();
+  devices = await rpc("security");
+  screen = "security";
+  render();
+}
+async function checkAccess() {
+  if (document.hidden || !state?.me || !db || busy || checkingAccess) return;
+  checkingAccess = true;
+  try {
+    await rpc("check_access");
+  } catch (e) {
+    if (e.message?.includes("need_mfa")) await init().catch(fail);
+  } finally {
+    checkingAccess = false;
+  }
+}
+document.addEventListener("visibilitychange", checkAccess);
+setInterval(checkAccess, 60000);
+
 function auth() {
+  if (screen === "resend")
+    return (
+      '<section class="narrow"><h1>' +
+      tr("Verify your email", "Thibitisha barua pepe") +
+      "</h1>" +
+      form(
+        "resend",
+        input("email", "Barua pepe", "email", verifyEmail),
+        tr("Resend confirmation", "Tuma uthibitisho tena"),
+      ) +
+      btn("login", "Rudi kuingia", "wide clear") +
+      "</section>"
+    );
   if (screen === "forgot")
     return (
       '<section class="narrow"><h1>Umesahau nenosiri?</h1><p>Tumia barua pepe uliyosajilia akaunti yako. Utapokea kiungo cha kuweka nenosiri jipya.</p>' +
@@ -227,7 +377,7 @@ function auth() {
       "</section>"
     );
   const reg = screen === "register";
-  return `<section class="sign"><div class="photo ${reg ? "join" : "login"}"></div><div class="fields"><h1>${reg ? "Fungua akaunti" : "Karibu tena"}</h1>${googleButton()}<p class="divider">au kwa barua pepe</p>${form(screen, (reg ? input("name", "Jina kamili", "text", "", 'placeholder="Jina lako" required minlength=2 maxlength=60 autocomplete=name') : "") + input("email", "Barua pepe", "email", "", 'required placeholder="Barua pepe" autocomplete=email') + input("password", "Nenosiri", "password", "", 'required minlength=8 placeholder="Angalau herufi 8" autocomplete=' + (reg ? "new-password" : "current-password")) + (reg ? input("confirm", "Thibitisha nenosiri", "password", "", 'required placeholder="Rudia nenosiri" autocomplete=new-password') : "") + '<div class="line">' + "" + (reg ? "" : btn("forgot", "Umesahau nenosiri?", "clear eye")) + "</div>" + (reg ? agreement() : ""), reg ? "Jisajili" : "Ingia")}<div class="switch">${reg ? "Una akaunti?" : "Huna akaunti?"} ${btn(reg ? "login" : "register", reg ? "Ingia" : "Jisajili", "clear")}</div></div></section>`;
+  return `<section class="sign"><div class="photo ${reg ? "join" : "login"}"></div><div class="fields"><h1>${reg ? "Fungua akaunti" : "Karibu tena"}</h1>${googleButton()}<p class="divider">au kwa barua pepe</p>${form(screen, (reg ? input("name", "Jina kamili", "text", "", 'placeholder="Jina lako" required minlength=2 maxlength=60 autocomplete=name') : "") + input("email", "Barua pepe", "email", "", 'required placeholder="Barua pepe" autocomplete=email') + input("password", "Nenosiri", "password", "", 'required minlength=8 placeholder="Angalau herufi 8" autocomplete=' + (reg ? "new-password" : "current-password")) + (reg ? input("confirm", "Thibitisha nenosiri", "password", "", 'required placeholder="Rudia nenosiri" autocomplete=new-password') : "") + '<div class="line">' + "" + (reg ? "" : btn("forgot", "Umesahau nenosiri?", "clear eye")) + "</div>" + (reg ? agreement() : '<label class="remember"><input type="checkbox" name="remember" checked> ' + tr("Keep me signed in", "Nikumbuke kwenye kifaa hiki") + "</label>"), reg ? "Jisajili" : "Ingia")}<div class="switch">${reg ? "Una akaunti?" : "Huna akaunti?"} ${btn(reg ? "login" : "register", reg ? "Ingia" : "Jisajili", "clear")}</div>${reg ? "" : btn("emailCheck", tr("Resend confirmation", "Tuma uthibitisho tena"), "clear wide")}${btn("privacy", tr("Privacy policy", "Sera ya faragha"), "wide clear")}</div></section>`;
 }
 function filters(kind) {
   return (
@@ -1236,9 +1386,17 @@ function dashboard() {
           : "<p>Ukishalipia utaweza kuzungumza na wanachama.</p>" +
             btn("pay", access))
       );
+    case "security":
+      return securityView();
     case "me":
       return (
         "<h1>Wasifu</h1>" +
+        tile(
+          "security",
+          "shield-checkmark",
+          secTitle(),
+          tr("2FA, devices and privacy", "2FA, vifaa na faragha"),
+        ) +
         btn("terms", "Masharti ya uanachama", "clear") +
         "<p>" +
         esc(user.email) +
@@ -1444,6 +1602,11 @@ function draw() {
 
   main.dataset.filter = "";
   stop();
+  if (screen === "verify2") {
+    main.className = "recovery";
+    main.innerHTML = challengeView();
+    return;
+  }
   if (screen === "password") {
     main.className = "recovery";
     main.innerHTML =
@@ -1556,6 +1719,19 @@ async function init() {
   const { data, error } = await db.auth.getSession();
   if (error) throw error;
   user = data.session?.user;
+  if (user) {
+    const { data: level, error: levelError } =
+      await db.auth.mfa.getAuthenticatorAssuranceLevel();
+    if (levelError) throw levelError;
+    if (level.currentLevel !== "aal2" && level.nextLevel === "aal2") {
+      await factors();
+      if (factor) {
+        state = null;
+        screen = "verify2";
+        return render();
+      }
+    }
+  }
   if (screen === "password" && user) return render();
   if (user) {
     try {
@@ -1575,6 +1751,7 @@ async function init() {
       )
         await sync("join", { name, terms: version }, "home");
     } catch (e) {
+      if (e.message?.includes("need_mfa")) return;
       if (e.message?.includes("account_blocked")) throw e;
       main.innerHTML =
         "<h2>Hatukupata taarifa zako.</h2>" +
@@ -1586,6 +1763,142 @@ async function init() {
   } else render();
 }
 async function act(k, d, el) {
+  if (k === "emailCheck") {
+    verifyEmail = $("[name=email]")?.value || "";
+    screen = "resend";
+    return render();
+  }
+  if (k === "privacy") return privacy();
+  if (k === "security") return openSecurity();
+  if (k === "guard") {
+    window.DeviceGuard.toggle();
+    return;
+  }
+  if (
+    k.startsWith("end:") &&
+    confirm(
+      tr(
+        "Disconnect this session from Digital Elites?",
+        "Ondoa kifaa hiki kwenye Digital Elites?",
+      ),
+    )
+  ) {
+    devices = await rpc("disconnect", { sid: k.slice(4) });
+    return render();
+  }
+  if (k.startsWith("end:")) return;
+  if (k === "resend") {
+    if (!d) return;
+    const { error } = await db.auth.resend({
+      type: "signup",
+      email: d.email.trim(),
+      options: { emailRedirectTo: SITE },
+    });
+    if (error) throw error;
+    return notice(
+      tr(
+        "Check your email if confirmation is pending.",
+        "Kagua barua pepe ikiwa hujathibitisha.",
+      ),
+    );
+  }
+  if (k === "resetLink") {
+    if (!user) return;
+    const r = await db.auth.resetPasswordForEmail(user.email, {
+      redirectTo: SITE,
+    });
+    if (r.error) throw r.error;
+    return notice(tr("Check your email.", "Kagua barua pepe yako."));
+  }
+  if (k === "removeSelf") {
+    const dialog = showDialog(
+      "<h2>" +
+        tr("Delete membership?", "Futa uanachama?") +
+        "</h2><p>" +
+        tr(
+          "This permanently deletes your membership, remaining access, messages and progress. Payments and admin records remain. Other TIDA services are unaffected. Log in within 10 minutes before deleting. Type DELETE.",
+          "Uanachama, muda uliobaki, ujumbe na maendeleo vitafutwa kabisa. Kumbukumbu za malipo na usimamizi zitabaki. Huduma nyingine za TIDA hazitaathirika. Ingia ndani ya dakika 10 kabla ya kufuta. Andika DELETE.",
+        ) +
+        '</p><input aria-label="DELETE" autocomplete="off">' +
+        btn(
+          "eraseSelf",
+          tr("Delete permanently", "Futa kabisa"),
+          "wide danger",
+        ),
+    );
+    const button = dialog.querySelector("[data-action=eraseSelf]");
+    button.disabled = true;
+    dialog.querySelector("input").oninput = (e) =>
+      (button.disabled = e.target.value !== "DELETE");
+    button.onclick = () => {
+      if (!button.disabled) {
+        dialog.close();
+        run("eraseSelf");
+      }
+    };
+    return;
+  }
+  if (k === "eraseSelf") {
+    await rpc("delete_self", { confirmation: "DELETE" });
+    return act("logout");
+  }
+  if (k === "enable2") {
+    if (
+      !confirm(
+        tr(
+          "This adds an authenticator to your shared TIDA login. Keep a backup. Continue?",
+          "Hii itaongeza authenticator kwenye akaunti ya pamoja ya TIDA. Weka nakala salama. Endelea?",
+        ),
+      )
+    )
+      return;
+    const r = await db.auth.mfa.enroll({
+      factorType: "totp",
+      issuer: "Digital Elites",
+      friendlyName: "Digital Elites " + Date.now(),
+    });
+    if (r.error) throw r.error;
+    factor = r.data;
+    setup = r.data.totp;
+    screen = "verify2";
+    return render();
+  }
+  if (k === "cancel2" || k === "disable2") {
+    if (
+      k === "disable2" &&
+      !confirm(
+        tr(
+          "Remove the Digital Elites authenticator from this shared account?",
+          "Ondoa authenticator ya Digital Elites kwenye akaunti hii ya pamoja?",
+        ),
+      )
+    )
+      return;
+    const r = await db.auth.mfa.unenroll({ factorId: factor.id });
+    if (r.error) throw r.error;
+    setup = null;
+    factor = null;
+    return openSecurity();
+  }
+  if (k === "verify2") {
+    const r = await db.auth.mfa.challengeAndVerify({
+      factorId: factor.id,
+      code: d.code,
+    });
+    if (r.error)
+      return notice(
+        tr(
+          "Code not accepted. Try a fresh code.",
+          "Msimbo haujakubaliwa. Jaribu mpya.",
+        ),
+      );
+    const wasSetup = !!setup;
+    setup = null;
+    if (wasSetup) return openSecurity();
+    screen = recovering ? "password" : "home";
+    return init();
+  }
+
   if (k === "ledger") {
     document.getElementById("history").open = true;
     document.getElementById("ledger")?.scrollIntoView();
@@ -1605,6 +1918,8 @@ async function act(k, d, el) {
       redirectTo: SITE,
     });
     if (error) throw error;
+    if (k === "forgot" && user)
+      return notice(tr("Check your email.", "Kagua barua pepe yako."));
     screen = "login";
     render();
     return notice("Kama akaunti ipo, angalia barua pepe yako.");
@@ -1613,6 +1928,7 @@ async function act(k, d, el) {
     if (d.password !== d.confirm) return notice("Manenosiri hayafanani.");
     const { error } = await db.auth.updateUser({ password: d.password });
     if (error) throw error;
+    recovering = false;
     screen = "home";
     await init();
     return notice("Nenosiri limebadilishwa.");
@@ -1636,6 +1952,9 @@ async function act(k, d, el) {
     return notice("Manenosiri hayafanani. Rudia tena.");
   if (k === "retry") return init();
   if (k === "logout") {
+    setup = factor = null;
+    devices = [];
+    recovering = false;
     detachPlayer?.();
     detachPlayer = null;
     await queue;
@@ -1650,6 +1969,8 @@ async function act(k, d, el) {
       screen = k;
       return render();
     }
+    if (k === "login" && !d.remember) sessionStorage.setItem("de:temp", "1");
+    else sessionStorage.removeItem("de:temp");
     const arg = { email: d.email.trim(), password: d.password };
     const res =
       k === "register"
@@ -1663,7 +1984,8 @@ async function act(k, d, el) {
         : await db.auth.signInWithPassword(arg);
     if (res.error) throw res.error;
     if (!res.data.session) {
-      screen = "login";
+      verifyEmail = arg.email;
+      screen = "resend";
       render();
       return notice(
         "Angalia barua pepe yako. Baada ya kuthibitisha, rudi hapa uingie.",
@@ -1898,6 +2220,15 @@ window.goBack = () => {
     return true;
   }
   if (busy) return true;
+  if (screen === "verify2") {
+    run(setup ? "cancel2" : "logout");
+    return true;
+  }
+  if (screen === "security") {
+    screen = "me";
+    render();
+    return true;
+  }
   if (screen === "course") {
     screen = originScreen;
     render();
@@ -1973,16 +2304,23 @@ async function ensureClient() {
   if (db) return;
   db = window.DEClient(PUBLIC_URL, PUBLIC_KEY, {
     auth: {
+      storage: sessionStore,
       flowType: location.search.includes("code=") ? "pkce" : "implicit",
-      detectSessionInUrl: location.origin === SITE,
+      detectSessionInUrl: [SITE, "https://digital-elites.vercel.app"].includes(
+        location.origin,
+      ),
     },
   });
   db.auth.onAuthStateChange((event) => {
     if (event === "PASSWORD_RECOVERY") {
+      recovering = true;
       screen = "password";
-      render();
     }
     if (event === "SIGNED_OUT") {
+      factor = setup = null;
+      devices = [];
+      recovering = false;
+      document.querySelectorAll("dialog").forEach((x) => x.close());
       state = user = null;
       screen = "welcome";
       render();
@@ -1992,7 +2330,7 @@ async function ensureClient() {
 async function boot() {
   let stored = false;
   try {
-    stored = !!localStorage.getItem(
+    stored = !!sessionStore.getItem(
       "sb-" + new URL(PUBLIC_URL).hostname.split(".")[0] + "-auth-token",
     );
     if (localStorage.getItem("de:intro")) screen = "login";
@@ -2007,7 +2345,7 @@ async function boot() {
     try {
       await init();
     } catch (e) {
-      screen = "login";
+      if (screen !== "verify2") screen = "login";
       render();
       fail(e);
     }
