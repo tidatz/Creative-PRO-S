@@ -7,6 +7,20 @@ import android.graphics.Color;
 import java.io.*;
 public class MainActivity extends Activity {
  WebView web;
+ boolean ready;
+ String pending;
+ private void receive(android.content.Intent intent){
+  android.net.Uri u=intent.getData();
+  if(u==null||!"tz.digitalelites.community".equals(u.getScheme())||!"auth".equals(u.getHost())||!"/callback".equals(u.getPath()))return;
+  String code=u.getQueryParameter("code");
+  if(code!=null && code.matches("[a-zA-Z0-9_-]{16,256}")){pending=code;deliver();}
+ }
+ private void deliver(){
+  if(ready && pending!=null){
+   web.evaluateJavascript("window.receiveCode('"+pending+"')",null);pending=null;
+  }
+ }
+ protected void onNewIntent(android.content.Intent i){super.onNewIntent(i);receive(i);}
  public void onCreate(Bundle state){
   super.onCreate(state);
   web=new WebView(this);android.widget.FrameLayout root=new android.widget.FrameLayout(this);root.addView(web);
@@ -24,7 +38,10 @@ public class MainActivity extends Activity {
   s.setJavaScriptEnabled(true);s.setDomStorageEnabled(true);s.setAllowFileAccess(false);s.setAllowContentAccess(false);
   web.setWebChromeClient(new WebChromeClient());
   web.setWebViewClient(new WebViewClient(){
-   public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest req){if(req.isForMainFrame() && "https".equals(req.getUrl().getScheme()) && req.hasGesture()){
+   public void onPageFinished(WebView v,String url){
+    ready="https://creativepros.invalid/index.html".equals(url);deliver();
+   }
+   public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest req){if(req.isForMainFrame() && "https".equals(req.getUrl().getScheme()) && (req.hasGesture() || ("zyybqocqndpqbqeqhnto.supabase.co".equals(req.getUrl().getHost()) && "/auth/v1/authorize".equals(req.getUrl().getPath())))){
      try{startActivity(new android.content.Intent(android.content.Intent.ACTION_VIEW,req.getUrl()));}
      catch(android.content.ActivityNotFoundException e){android.widget.Toast.makeText(v.getContext(),"Hakuna kivinjari",0).show();}
     }
@@ -32,14 +49,14 @@ public class MainActivity extends Activity {
    public WebResourceResponse shouldInterceptRequest(WebView v,WebResourceRequest req){
     if("https".equals(req.getUrl().getScheme()) && ("creative-pros-tz.vercel.app".equals(req.getUrl().getHost()) || req.getUrl().getHost()!=null && req.getUrl().getHost().endsWith(".supabase.co")))return null;
     String path=req.getUrl().getLastPathSegment();
-    if("creativepros.invalid".equals(req.getUrl().getHost())&&path!=null&&path.matches("index[.]html|app[.]js|sdk[.]js|(logo|brand|community|join|login|lessons)[.]webp|icons[.]ttf|style[.]css")){
+    if("creativepros.invalid".equals(req.getUrl().getHost())&&path!=null&&path.matches("index[.]html|app[.]js|sdk[.]js|(logo|brand|p3184291|p3184298|p5905709|community|join|login|lessons)[.]webp|icons[.]ttf|style[.]css")){
      String type=path.endsWith("css")?"text/css":path.endsWith("html")?"text/html":path.endsWith("js")?"application/javascript":path.endsWith("ttf")?"font/ttf":"image/webp";
      try{return new WebResourceResponse(type,type.startsWith("font")||type.startsWith("image")?null:"UTF-8",getAssets().open(path));}catch(IOException ignored){}
     }
     return new WebResourceResponse("text/plain","UTF-8",null);
    }
   });
-  setContentView(root);web.loadUrl("https://creativepros.invalid/index.html");
+  setContentView(root);receive(getIntent());web.loadUrl("https://creativepros.invalid/index.html");
  }
  public void onBackPressed(){web.evaluateJavascript("window.goBack && window.goBack()",r->{if(!"true".equals(r))finish();});}
 }

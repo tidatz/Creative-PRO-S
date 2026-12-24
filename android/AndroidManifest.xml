@@ -1,7 +1,13 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="tz.digitalelites.community" android:versionName="3.2" android:versionCode="5">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="tz.digitalelites.community" android:versionName="3.3" android:versionCode="6">
 <uses-permission android:name="android.permission.INTERNET"/>
 <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35"/>
 <application android:label="Digital Elites" android:icon="@drawable/logo" android:allowBackup="false" android:usesCleartextTraffic="false" android:theme="@android:style/Theme.Material.Light.NoActionBar">
-<activity android:name=".MainActivity" android:exported="true" android:windowSoftInputMode="adjustResize" android:screenOrientation="portrait" android:configChanges="orientation|screenSize|keyboardHidden">
+<activity android:name=".MainActivity" android:launchMode="singleTask" android:exported="true" android:windowSoftInputMode="adjustResize" android:screenOrientation="portrait" android:configChanges="orientation|screenSize|keyboardHidden">
 <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+<intent-filter>
+<action android:name="android.intent.action.VIEW"/>
+<category android:name="android.intent.category.DEFAULT"/>
+<category android:name="android.intent.category.BROWSABLE"/>
+<data android:scheme="tz.digitalelites.community" android:host="auth" android:path="/callback"/>
+</intent-filter>
 </activity></application></manifest>

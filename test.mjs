@@ -19,7 +19,8 @@ const rpc = async (op = "read", data = {}) =>
   ).rows[0].result;
 for (let n of [1, 2, 3]) {
   await as(n);
-  await rpc("join", { name: "User" + n });
+  await assert.rejects(rpc("join",{name:"Test"}),/terms_required/);
+  await rpc("join", { name: "User" + n,terms:"2026-12-24" });
 }
 await db.exec(
   "reset role;insert into cp_private.owners values('admin@example.org');update auth.users set email='admin@example.org' where id='" +

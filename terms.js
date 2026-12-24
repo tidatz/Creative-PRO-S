@@ -1,0 +1,12 @@
+export const version="2026-12-24";
+export const terms=`<h2 id="termsTitle">Masharti ya uanachama</h2>
+<p>Digital Elites by Creative PRO’S · 24 Desemba 2026</p>
+<h3>1. Jamii yetu</h3><p>Tunawakutanisha waanzilishi wa kampuni za teknolojia na watu wanaopenda teknolojia. Unaweza kujadili mawazo, kushiriki mikutano ya moja kwa moja na kutazama rekodi zilizowekwa kwenye app.</p>
+<h3>2. Akaunti yako</h3><p>Tumia taarifa sahihi na akaunti yako mwenyewe. Linda nenosiri lako na usishiriki akaunti au viungo vya mikutano na watu wengine. Tujulishe ukiona matumizi usiyoyatambua.</p>
+<h3>3. Ada na muda</h3><p>Uanachama ni TSh 2,000 kwa mwezi. Ada husaidia kuandaa mikutano na kuwaalika wakufunzi. Kusajili akaunti hakukati pesa. Unaamua mwenyewe lini ulipie tena. Angalia tarehe ya mwisho kwenye dashibodi. Muda ukiisha, gumzo na mafunzo ya wanachama yatafungwa hadi ulipie tena.</p>
+<p>Tutakujulisha bei mpya kabla ya malipo yanayofuata. Mabadiliko hayataathiri muda uliolipia. Ukikatwa mara mbili, ukikosa huduma uliyolipia au ukitaka kuomba kurejeshewa pesa, tuma kumbukumbu ya muamala kwa anwani iliyo chini ili tuchunguze. Usitume PIN.</p>
+<h3>4. Mikutano na rekodi</h3><p>Mada, muda na wakufunzi hutegemea ratiba. Tutatoa taarifa kabla ya kurekodi mkutano. Ukichagua kuzungumza au kuwasha kamera, sauti au picha yako inaweza kuonekana kwenye rekodi ya wanachama. Unaweza kuacha kamera na kipaza sauti vikiwa vimezimwa. Usisambaze rekodi au kazi za wengine bila ruhusa.</p>
+<h3>5. Heshima na usalama</h3><p>Usinyanyase wengine, kutuma matangazo yasiyoombwa, kufanya utapeli au kufichua taarifa binafsi za wengine. Tunaweza kuondoa ujumbe au kusimamisha akaunti inayokiuka masharti haya. Unaweza kuomba uamuzi upitiwe kwa kutuandikia.</p>
+<h3>6. Taarifa zako</h3><p>Tunatumia jina, barua pepe, ujumbe, taarifa za kukubali masharti na kumbukumbu za malipo kuendesha jamii na kutatua matatizo ya akaunti. Jina la wasifu na ujumbe huonekana kwa wanachama. Google ikitumika hutupatia taarifa za akaunti ulizoruhusu. Supabase na Vercel huendesha mfumo. Snippe hushughulikia malipo pamoja na namba ya simu unayoweka.</p>
+<p>Unaweza kuomba kuona, kusahihisha au kufuta taarifa zako na kufunga akaunti. Baadhi ya kumbukumbu zinaweza kuhitajika kwa wajibu wa kisheria au kutatua mgogoro wa malipo.</p>
+<h3>7. Mawasiliano</h3><p>Kwa maswali au malalamiko, andika kwa tidatzsupport@gmail.com. Tutakujulisha masharti muhimu yakibadilika. Masharti haya hayaondoi haki zako chini ya sheria za Tanzania.</p>`;

@@ -1,3 +1,4 @@
+import {version,terms} from './terms.js';
 import { welcome } from "./welcome.js";
 let leaveWelcome, sdk;
 import glyph from "./glyph.json";
@@ -122,6 +123,42 @@ function cover(t) {
     "</div>"
   );
 }
+const agreement=()=>`<div class="agreement"><label><input type="checkbox" required name="terms" value="${version}"> Nimesoma na kukubali</label> ${btn('terms','masharti ya uanachama','clear')}</div>`;
+const googleButton=()=>btn('google','<strong>G</strong> Endelea kwa Google','wide google');
+function showDialog(html){
+ const dialog=document.createElement('dialog');
+ dialog.innerHTML=html+btn('close','Funga','wide soft');
+ dialog.querySelector('[data-action=close]').onclick=()=>dialog.close();
+ dialog.onclose=()=>dialog.remove();
+ document.body.append(dialog);dialog.showModal();dialog.scrollTop=0;
+ return dialog;
+}
+async function google(){
+ if(screen==='register'&&!$('input[name=terms]').checked)return notice("Soma na ukubali masharti kabla ya kujisajili.");
+ const r=await fetch(PUBLIC_URL+'/auth/v1/settings',{headers:{apikey:PUBLIC_KEY}});
+ if(!r.ok)throw Error('settings');
+ if(!(await r.json()).external?.google)return notice('Google bado haijawashwa. Tumia barua pepe kwa sasa.');
+ if(screen==='login'){
+  const dialog=showDialog('<h2>Endelea kwa Google</h2><p>Kama huna akaunti, Google itaanza usajili wako.</p>'+agreement()+btn('proceed','Endelea kwa Google'));
+  dialog.querySelector('[data-action=proceed]').onclick=()=>{
+   if(!dialog.querySelector('input').reportValidity())return;
+   dialog.close();run('oauth');
+  };
+  dialog.querySelector('[data-action=terms]').onclick=()=>showDialog(terms);
+ }else await oauth();
+}
+const native=location.hostname==='creativepros.invalid';
+async function oauth(){
+ await ensureClient();
+ const pkce=window.DEClient(PUBLIC_URL,PUBLIC_KEY,{auth:{flowType:"pkce",detectSessionInUrl:false,autoRefreshToken:false}});const {data,error}=await pkce.auth.signInWithOAuth({provider:'google',options:{redirectTo:native?'tz.digitalelites.community://auth/callback':SITE+'/',skipBrowserRedirect:true}});
+ if(error)throw error;
+ localStorage.setItem('de:oauth',version);
+ location.assign(data.url);
+}
+window.receiveCode=async code=>{
+ if(!native||localStorage.getItem('de:oauth')!==version)return;
+ try{await ensureClient();const {error}=await db.auth.exchangeCodeForSession(code);if(error)throw error;await init()}catch(e){fail(e)}
+};
 function auth() {
   if (screen === "forgot")
     return (
@@ -131,7 +168,7 @@ function auth() {
       "</section>"
     );
   const reg = screen === "register";
-  return `<section class="sign"><div class="photo ${reg ? "join" : "login"}"></div><div class="fields"><h1>${reg ? "Fungua akaunti" : "Karibu tena"}</h1>${form(screen, (reg ? input("name", "Jina kamili", "text", "", 'placeholder="Jina lako" required minlength=2 maxlength=60 autocomplete=name') : "") + input("email", "Barua pepe", "email", "", 'required placeholder="Barua pepe" autocomplete=email') + input("password", "Nenosiri", "password", "", 'required minlength=8 placeholder="Angalau herufi 8" autocomplete=' + (reg ? "new-password" : "current-password")) + (reg ? input("confirm", "Thibitisha nenosiri", "password", "", 'required placeholder="Rudia nenosiri" autocomplete=new-password') : "") + '<div class="line">' + btn("eye", "Onyesha nenosiri", "clear eye") + (reg ? "" : btn("forgot", "Umesahau nenosiri?", "clear eye")) + "</div>", reg ? "Jisajili" : "Ingia")}<div class="switch">${reg ? "Una akaunti?" : "Huna akaunti?"} ${btn(reg ? "login" : "register", reg ? "Ingia" : "Jisajili", "clear")}</div></div></section>`;
+  return `<section class="sign"><div class="photo ${reg ? "join" : "login"}"></div><div class="fields"><h1>${reg ? "Fungua akaunti" : "Karibu tena"}</h1>${googleButton()}<p class="divider">au kwa barua pepe</p>${form(screen, (reg ? input("name", "Jina kamili", "text", "", 'placeholder="Jina lako" required minlength=2 maxlength=60 autocomplete=name') : "") + input("email", "Barua pepe", "email", "", 'required placeholder="Barua pepe" autocomplete=email') + input("password", "Nenosiri", "password", "", 'required minlength=8 placeholder="Angalau herufi 8" autocomplete=' + (reg ? "new-password" : "current-password")) + (reg ? input("confirm", "Thibitisha nenosiri", "password", "", 'required placeholder="Rudia nenosiri" autocomplete=new-password') : "") + '<div class="line">' + btn("eye", "Onyesha nenosiri", "clear eye") + (reg ? "" : btn("forgot", "Umesahau nenosiri?", "clear eye")) + "</div>" + (reg ? agreement() : ""), reg ? "Jisajili" : "Ingia")}<div class="switch">${reg ? "Una akaunti?" : "Huna akaunti?"} ${btn(reg ? "login" : "register", reg ? "Ingia" : "Jisajili", "clear")}</div></div></section>`;
 }
 function filters(kind) {
   return (
@@ -398,7 +435,7 @@ function dashboard() {
       );
     case "me":
       return (
-        "<h1>Wasifu</h1><p>" +
+        "<h1>Wasifu</h1>"+btn("terms","Masharti ya uanachama","clear")+"<p>" +
         esc(user.email) +
         "</p>" +
         tile("pay", "wallet", access, until) +
@@ -618,7 +655,7 @@ function render() {
               "text",
               user.user_metadata?.name,
               "required minlength=2 maxlength=60",
-            ),
+            ) + agreement(),
             "Endelea",
           )
         : auth());
@@ -652,6 +689,10 @@ async function init() {
   if (user) {
     try {
       await sync("read", {}, "home");
+      const ok=user.user_metadata?.de_terms===version || (user.app_metadata?.provider==="google" && localStorage.getItem("de:oauth")===version);
+      localStorage.removeItem("de:oauth");
+      const name=user.user_metadata?.name?.trim();
+      if(state?.join && ok && name?.length>=2 && name.length<=60)await sync("join",{name,terms:version},"home");
     } catch (e) {
       main.innerHTML =
         "<h2>Hatukupata taarifa zako.</h2>" +
@@ -662,6 +703,10 @@ async function init() {
   } else render();
 }
 async function act(k, d, el) {
+ if(k==="terms")return showDialog(terms);
+ if(k==="google")return google();
+ if(k==="oauth")return oauth();
+ if(d && ["register","join"].includes(k) && d.terms!==version)return notice("Kubali masharti ya uanachama kwanza.");
   if (k === "forgot") {
     if (!d) {
       screen = "forgot";
@@ -728,7 +773,7 @@ async function act(k, d, el) {
       k === "register"
         ? await db.auth.signUp({
             ...arg,
-            options: { emailRedirectTo: SITE, data: { name: d.name.trim() } },
+            options: { emailRedirectTo: SITE, data: { name: d.name.trim(), de_terms:version } },
           })
         : await db.auth.signInWithPassword(arg);
     if (res.error) throw res.error;
@@ -740,8 +785,7 @@ async function act(k, d, el) {
       );
     }
     await init();
-    if (state?.join && user?.user_metadata?.name)
-      await sync("join", { name: user.user_metadata.name }, "home");
+
     return;
   }
   if (!user) return;
@@ -855,6 +899,7 @@ main.onsubmit = (e) => {
   );
 };
 window.goBack = () => {
+  const modal=Array.from(document.querySelectorAll("dialog")).pop();if(modal){modal.close();return true}
   if (busy) return true;
   if (screen === "welcome" || screen === "home" || state?.join) return false;
   screen = user ? (screen === "editor" ? "admin" : "home") : "welcome";
@@ -925,7 +970,7 @@ async function ensureClient() {
   await sdk;
   if (db) return;
   db = window.DEClient(PUBLIC_URL, PUBLIC_KEY, {
-    auth: { detectSessionInUrl: location.origin === SITE },
+    auth: { flowType: location.search.includes("code=") ? "pkce":"implicit", detectSessionInUrl: location.origin === SITE },
   });
   db.auth.onAuthStateChange((event) => {
     if (event === "PASSWORD_RECOVERY") {
