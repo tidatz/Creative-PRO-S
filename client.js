@@ -239,7 +239,10 @@ async function google() {
       showDialog(en ? englishTerms : terms);
   } else await oauth();
 }
-const native = location.hostname === "creativepros.invalid";
+const bundled = location.hostname === "creativepros.invalid";
+const hostedAndroid = location.origin === "https://digital-elites.vercel.app" &&
+  /\bDigitalElitesAndroid\/\d+\b/.test(navigator.userAgent);
+const native = bundled || hostedAndroid;
 async function oauth() {
   await ensureClient();
   const pkce = window.DEClient(PUBLIC_URL, PUBLIC_KEY, {
@@ -1863,7 +1866,7 @@ function draw() {
 async function checkUpdate() {
   if (activeTransfer || screen === "editor" || groupChat?.busy())
     return notice(tr("Finish your current action before updating.", "Maliza unachofanya kabla ya kusasisha."));
-  if (native) {
+  if (bundled) {
     if (groupChat) await groupChat.refresh();
     else await sync();
     return showDialog('<h2>'+tr("Web version","Toleo la web")+'</h2><p>'+tr("The installed APK updates separately.","APK iliyosakinishwa husasishwa kando.")+'</p><a class="wide soft" href="https://digital-elites.vercel.app/">'+tr("Open latest web app","Fungua toleo jipya la web")+'</a>');
@@ -1883,7 +1886,7 @@ async function checkUpdate() {
     else await sync();
     return notice(tr("App is up to date.","Tayari una toleo la sasa."));
   }
-  if(groupChat?.hasDraft() && !confirm(tr("Updating will discard your draft. Continue?","Kusasisha kutafuta ujumbe ambao hujatuma. Uendelee?")))return;
+  if(groupChat?.hasDraft() && !confirm(tr("Updating will discard your draft. Continue?","Ujumbe ambao hujatuma utafutwa ukisasisha. Uendelee?")))return;
   if(detachPlayer){detachPlayer();detachPlayer=null;await queue}
   const tab=tabs.some(([key])=>key===screen)?screen:"home";
   sessionStorage.setItem("de:update",JSON.stringify({tab,release,id:user.id}));
