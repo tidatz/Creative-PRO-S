@@ -10,16 +10,16 @@ const textarea=(name,label,attrs='')=>'<label>'+esc(label)+'<textarea name="'+na
 const form=(action,content,label)=>'<form class="form" data-form="'+action+'">'+content+'<button>'+esc(label)+'</button></form>';
 const panel=(title,body)=>'<section class="card"><h2>'+esc(title)+'</h2>'+body+'</section>';
 const status=(v)=>feedback.textContent=v;
-const err=e=>{const m=e?.message||'';status(m.includes('account_security_required')?'Thibitisha usalama wa akaunti kwenye Community (email au 2FA), kisha rudi hapa.':m.includes('purchase_required')?'Course hii inahitaji malipo yaliyothibitishwa.':m.includes('role_required')?'Chagua role yako.':m.includes('lesson_required')?'Ongeza angalau somo moja.':'Imeshindikana. Jaribu tena au wasiliana na support.');};
+const err=e=>{const m=e?.message||'';status(m.includes('payout_mfa_required')?'Washa na thibitisha 2FA katika Community kabla ya withdrawal.':m.includes('price_changed')?'Bei imebadilika; rudi kwenye course na kagua bei mpya.':m.includes('checkout_closed')?'Huduma ya malipo bado haijawashwa.':m.includes('account_security_required')?'Thibitisha usalama wa akaunti kwenye Community (email au 2FA), kisha rudi hapa.':m.includes('purchase_required')?'Course hii inahitaji malipo yaliyothibitishwa.':m.includes('role_required')?'Chagua role yako.':m.includes('lesson_required')?'Ongeza angalau somo moja.':'Imeshindikana. Jaribu tena au wasiliana na support.');};
 async function rpc(op,data={}){const token=epoch;const r=await db.rpc('de_marketplace',{op,data});if(token!==epoch)throw Error('session_changed');if(r.error)throw r.error;return r.data;}
 async function loadAccount(){const r=await db.auth.getUser();user=r.data?.user??null;account=user?await rpc('account'):null;}
 let commerce={checkout:false,payouts:false};
 async function api(op,data={}){const {data:{session}}=await db.auth.getSession();if(!session)throw Error('login_required');const r=await fetch('/api/market',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+session.access_token},body:JSON.stringify({op,...data})});const v=await r.json();if(!r.ok)throw Error(v.status);return v;}
 async function wallet(op,data={}){const r=await db.rpc('de_market_wallet',{op,data});if(r.error)throw r.error;return r.data;}
-const promo=()=>'<section class="banner"><div><strong class="accent">Digital Elites Community</strong><p>Ungana na tech builders, chat, live sessions na kujifunza pamoja. Mafunzo ya jamii yanajumuishwa kwenye membership; ada ya uanachama ipo.</p></div><a class="action" href="/community.html">Join Community</a></section>';
+const promo=()=>'<section class="banner"><div><strong class="accent">Digital Elites Community</strong><p>Ungana na tech builders, chat na live sessions. Mafunzo ya jamii yamejumuishwa kwenye ada ya membership.</p></div><a class="action" href="/community.html">'+(account?.community?'Fungua Community':'Join Community')+'</a></section>';
 const info=c=>'<p class="tag">'+esc(c.category)+'</p><h3>'+esc(c.title)+'</h3><p>'+esc(c.description)+'</p><p>'+esc(c.creator)+' · '+Number(c.lessons)+' lessons</p><strong>'+money(c.price)+'</strong>';
 function renderCatalog(){
- root.innerHTML='<section class="hero"><p class="tag">Digital skills marketplace</p><h1>Jifunze skills. Jenga kesho yako.</h1><p>Chagua course, jifunze kwa kasi yako na pata cheti ukimaliza.</p><a class="action" href="#courses">Explore courses</a></section>'+promo()+'<div class="toolbar" id="courses"><h2>Courses</h2><input type="search" id="search" aria-label="Tafuta courses" placeholder="Tafuta course au category"></div><div class="grid" id="course-grid"></div>';
+ root.innerHTML=promo()+'<section class="hero"><p class="tag">Digital skills marketplace</p><h1>Jifunze skills. Jenga kesho yako.</h1><p>Chagua course, jifunze kwa kasi yako na pata cheti ukimaliza.</p><a class="action" href="#courses">Explore courses</a></section><div class="toolbar" id="courses"><h2>Courses</h2><input type="search" id="search" aria-label="Tafuta courses" placeholder="Tafuta course au category"></div><div class="grid" id="course-grid"></div>';
  cards();root.querySelector('#search').oninput=cards;
 }
 function cards(){const q=root.querySelector('#search').value.trim().toLowerCase();const shown=catalog.filter(c=>(c.title+' '+c.description+' '+c.category).toLowerCase().includes(q));root.querySelector('#course-grid').innerHTML=shown.map(c=>'<article class="card">'+info(c)+'<div class="actions">'+button('course:'+c.id,'Course details')+'</div>'+c.reviews.slice(0,2).map(r=>'<blockquote>'+esc(r.message)+'<small> — '+esc(r.name)+' · '+Number(r.stars)+'/5</small></blockquote>').join('')+'</article>').join('')||'<p class="empty">Hakuna courses zilizochapishwa zinazolingana bado.</p>';}
@@ -36,7 +36,7 @@ async function viewAdmin(){const a=await rpc('admin');root.innerHTML=button('acc
 async function learn(cid){const c=await rpc('learn',{course:cid});tab='learn';root.innerHTML=button('account','← My courses','class="secondary"')+'<h1>'+esc(c.title)+'</h1>'+c.lessons.map(l=>panel(l.position+'. '+l.title,'<p class="lesson">'+esc(l.body)+'</p>'+media(l)+button('complete:'+cid+':'+l.id,l.done?'Completed':'Mark complete',l.done?'disabled':''))).join('')+panel('Testimonial',form('review:'+cid,'<label>Rating<select name="stars">'+[5,4,3,2,1].map(n=>'<option>'+n+'</option>').join('')+'</select></label>'+textarea('message','Maoni yako','maxlength="600" minlength="3"'),'Wasilisha maoni'));}
 const media=l=>l.attachment?button('media:'+l.id,'Fungua video / PDF','data-path="'+esc(l.attachment)+'"')+'<div id="media-'+esc(l.id)+'"></div>':'';
 async function showWallet(scope){const w=await wallet('read',{scope});root.innerHTML=button('account','← Account','class="secondary"')+panel('Withdrawals · '+scope,metric('Available ledger balance',money(w.balance))+(commerce.payouts?form('withdraw:'+scope,field('amount','Kiasi (TZS)','number','min="500" max="'+Math.max(0,w.balance)+'"')+field('phone','Namba ya simu (255…)','tel','pattern="255[67][0-9]{8}"')+field('recipient','Jina la mpokeaji'),'Omba payout'):'<p>Automatic payouts bado zimefungwa hadi provider athibitishwe.</p>')+w.withdrawals.map(x=>'<p>'+money(x.amount)+' · '+esc(x.status)+' '+(['pending','processing'].includes(x.status)&&commerce.payouts?button('payout:'+x.id+':'+scope,'Endelea / kagua'):'')+'</p>').join(''));}
-async function refreshAccount(){await loadAccount();tab='account';renderAccount();const c=catalog.find(x=>x.id===sessionStorage.getItem('de:market-course'));if(c&&account?.profile){sessionStorage.removeItem('de:market-course');courseView(c);}}
+async function refreshAccount(resume=false){await loadAccount();tab='account';renderAccount();if(resume){const c=catalog.find(x=>x.id===sessionStorage.getItem('de:market-course'));if(c&&account?.profile){sessionStorage.removeItem('de:market-course');courseView(c);sessionStorage.removeItem('de:market-course');}}}
 async function action(key){
  const [op,id,arg]=key.split(':');status('');
  if(op==='catalog'){tab='catalog';catalog=await rpc('catalog');return renderCatalog();}
@@ -49,7 +49,7 @@ async function action(key){
 
  if(op==='course'){const c=catalog.find(c=>c.id===id);if(c)courseView(c);return;}
  if(op==='login'||op==='register')return authView(op==='register');
- if(op==='logout'){epoch++;await db.auth.signOut({scope:'local'});user=account=null;return renderCatalog();}
+ if(op==='logout'){sessionStorage.removeItem('de:market-course');epoch++;await db.auth.signOut({scope:'local'});user=account=null;return renderCatalog();}
  if(op==='create'){root.innerHTML=button('account','← Account','class="secondary"')+panel('New course',form('create',field('title','Course title','text','maxlength="120"')+field('category','Category','text','maxlength="60"')+textarea('description','Description','minlength="10" maxlength="4000"')+field('price','Bei (TZS)','number','min="500" max="10000000" step="1"'),'Create draft'));return;}
  if(op==='lesson'){root.innerHTML=button('account','← Account','class="secondary"')+panel('Ongeza somo',form('add_lesson:'+id,field('title','Lesson title','text','maxlength="120"')+textarea('body','Lesson text','maxlength="50000"')+'<label>Video au PDF (hiari, hadi 50 MB)<input type="file" name="media" accept="video/mp4,video/webm,application/pdf"></label>','Hifadhi somo'));return;}
  if(op==='creator'){await rpc('profile',{name:account.profile.name,role:'creator'});return refreshAccount();}
@@ -73,11 +73,11 @@ async function submit(key,data){
  sessionStorage.setItem('de:market-role',data.role);
  const r=await db.auth.signUp({email:data.email,password:data.password,options:{emailRedirectTo:location.origin+'/',data:{name:data.name}}});if(r.error)throw r.error;
  if(!r.data.session){status('Thibitisha email yako, kisha ingia kwenye marketplace.');authView();return;}
- user=r.data.user;await rpc('profile',{name:data.name,role:data.role});return refreshAccount();
+ user=r.data.user;await rpc('profile',{name:data.name,role:data.role});return refreshAccount(true);
  }
- if(op==='signin'){const r=await db.auth.signInWithPassword({email:data.email,password:data.password});if(r.error)throw r.error;return refreshAccount();}
+ if(op==='signin'){const r=await db.auth.signInWithPassword({email:data.email,password:data.password});if(r.error)throw r.error;return refreshAccount(true);}
  await rpc(op,{...data,course:id});status(op==='review'?'Testimonial imetumwa kwa ukaguzi.':'Imehifadhiwa.');
- if(op==='review')return learn(id);return refreshAccount();
+ if(op==='review')return learn(id);return refreshAccount(op==='profile');
 }
 async function guard(fn){if(busy)return;busy=true;try{await fn();}catch(e){if(e?.message!=='session_changed')err(e);}finally{busy=false;}}
 document.addEventListener('click',e=>{const b=e.target.closest('[data-action],[data-tab]');if(!b)return;guard(()=>action(b.dataset.action??b.dataset.tab));});
