@@ -33,6 +33,132 @@ public class MainActivity extends Activity {
    web.evaluateJavascript("window.DeviceGuard={available:()=>"+availableLock()+",enabled:()=>"+enabledLock()+
      ",toggle:()=>location.assign('tz.digitalelites.community://guard/toggle')};window.guardUpdated && window.guardUpdated()",null);
  }
+ private String shareId;
+ private boolean requesting;
+ private android.content.Intent grant;
+ private static java.lang.ref.WeakReference<MainActivity> owner=new java.lang.ref.WeakReference<>(null);
+ private void beginShare(String id){
+  if(shareId!=null || requesting)return;
+  shareId=id;requesting=true;
+  try{
+   android.media.projection.MediaProjectionManager pm=getSystemService(android.media.projection.MediaProjectionManager.class);
+   startActivityForResult(pm.createScreenCaptureIntent(),37);
+  }catch(RuntimeException ex){requesting=false;endShare();}
+ }
+ private void launchShare(){
+  if(grant==null || shareId==null || !foreground || locked || !ready)return;
+  android.content.Intent token=grant;grant=null;
+  owner=new java.lang.ref.WeakReference<>(this);
+  try{
+   startForegroundService(new android.content.Intent(this,Projection.class)
+     .putExtra("id",shareId).putExtra("token",token));
+  }catch(RuntimeException ex){endShare();}
+ }
+ private void endShare(){
+  if(shareId==null)return;
+  String id=shareId;shareId=null;grant=null;
+  if(owner.get()==this){owner.clear();stopService(new android.content.Intent(this,Projection.class));}
+  if(ready && appPage(web.getUrl()))web.evaluateJavascript(
+   "window.dispatchEvent(new CustomEvent('de-projection',{detail:{id:'"+id+"'}}))",null);
+  if(!foreground)web.evaluateJavascript("window.dispatchEvent(new Event('de-background'))",null);
+ }
+ @Override protected void onDestroy(){endShare();super.onDestroy();}
+ public static class Projection extends android.app.Service {
+  private android.media.projection.MediaProjection projection;
+  private android.hardware.display.VirtualDisplay display;
+  private android.media.ImageReader reader;
+  private android.os.HandlerThread worker;
+  private final android.os.Handler main=new android.os.Handler(android.os.Looper.getMainLooper());
+  private String id;
+  private volatile boolean sending;
+  private long last;
+  private final Runnable timeout=this::stopSelf;
+  private final android.content.BroadcastReceiver monitor=new android.content.BroadcastReceiver(){
+   public void onReceive(android.content.Context context,android.content.Intent i){stopSelf();}
+  };
+  @Override public android.os.IBinder onBind(android.content.Intent i){return null;}
+  @Override public void onCreate(){
+   super.onCreate();
+   registerReceiver(monitor,new android.content.IntentFilter(android.content.Intent.ACTION_SCREEN_OFF));
+  }
+  @Override public int onStartCommand(android.content.Intent i,int flags,int start){
+   if(i==null || "stop".equals(i.getAction())){stopSelf();return START_NOT_STICKY;}
+   id=i.getStringExtra("id");
+   MainActivity a=owner.get();
+   if(a==null || id==null || !id.equals(a.shareId) || projection!=null){stopSelf();return START_NOT_STICKY;}
+   try{
+    String channel="group_share";
+    getSystemService(android.app.NotificationManager.class).createNotificationChannel(
+      new android.app.NotificationChannel(channel,"Screen sharing",android.app.NotificationManager.IMPORTANCE_LOW));
+    android.app.PendingIntent stop=android.app.PendingIntent.getService(this,0,
+      new android.content.Intent(this,Projection.class).setAction("stop"),android.app.PendingIntent.FLAG_IMMUTABLE);
+    android.app.Notification n=new android.app.Notification.Builder(this,channel)
+     .setSmallIcon(android.R.drawable.ic_menu_share).setContentTitle("Digital Elites Live")
+     .setContentText("Unashiriki skrini na kundi • Gusa kusitisha")
+     .setOngoing(true).setContentIntent(stop).addAction(android.R.drawable.ic_delete,"Acha kushiriki",stop).build();
+    if(android.os.Build.VERSION.SDK_INT>=29){
+     int types=android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION;
+     if(android.os.Build.VERSION.SDK_INT>=30)types|=android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE;
+     startForeground(37,n,types);
+    }else startForeground(37,n);
+    android.content.Intent token=i.getParcelableExtra("token");
+    projection=getSystemService(android.media.projection.MediaProjectionManager.class).getMediaProjection(Activity.RESULT_OK,token);
+    projection.registerCallback(new android.media.projection.MediaProjection.Callback(){
+     @Override public void onStop(){stopSelf();}
+    },main);
+    android.util.DisplayMetrics metrics=getResources().getDisplayMetrics();
+    float scale=Math.min(1f,960f/Math.max(metrics.widthPixels,metrics.heightPixels));
+    int w=Math.max(2,2*Math.round(metrics.widthPixels*scale/2));
+    int h=Math.max(2,2*Math.round(metrics.heightPixels*scale/2));
+    reader=android.media.ImageReader.newInstance(w,h,android.graphics.PixelFormat.RGBA_8888,3);
+    worker=new android.os.HandlerThread("de-share");worker.start();
+    reader.setOnImageAvailableListener(this::image,new android.os.Handler(worker.getLooper()));
+    display=projection.createVirtualDisplay("Digital Elites Live",w,h,metrics.densityDpi,
+      android.hardware.display.DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,reader.getSurface(),null,main);
+    main.postDelayed(timeout,20000);
+   }catch(RuntimeException ex){stopSelf();}
+   return START_NOT_STICKY;
+  }
+  private void image(android.media.ImageReader source){
+   try(android.media.Image frame=source.acquireLatestImage()){
+    long now=android.os.SystemClock.elapsedRealtime();
+    if(frame==null||sending||now-last<165)return;
+    sending=true;last=now;
+    android.media.Image.Plane plane=frame.getPlanes()[0];
+    int w=frame.getWidth(),h=frame.getHeight(),stride=plane.getRowStride();
+    java.nio.ByteBuffer src=plane.getBuffer(),pixels=java.nio.ByteBuffer.allocate(w*h*4);
+    for(int row=0;row<h;row++){
+     src.limit(row*stride+w*4);src.position(row*stride);pixels.put(src);
+    }
+    pixels.rewind();
+    android.graphics.Bitmap bmp=android.graphics.Bitmap.createBitmap(w,h,android.graphics.Bitmap.Config.ARGB_8888);
+    bmp.copyPixelsFromBuffer(pixels);
+    ByteArrayOutputStream out=new ByteArrayOutputStream();
+    bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG,67,out);bmp.recycle();
+    String jpeg=android.util.Base64.encodeToString(out.toByteArray(),android.util.Base64.NO_WRAP);
+    main.post(()->{
+     MainActivity a=owner.get();
+     if(a==null||!id.equals(a.shareId)||!a.ready||a.locked||!appPage(a.web.getUrl())){stopSelf();return;}
+     a.web.evaluateJavascript("window.dispatchEvent(new CustomEvent('de-projection',{detail:{id:'"+id+"',jpeg:'"+jpeg+"'}}))",ok->{
+      sending=false;
+      main.removeCallbacks(timeout);
+      if(projection!=null)main.postDelayed(timeout,18000);
+     });
+    });
+   }catch(RuntimeException ex){stopSelf();}
+  }
+  @Override public void onDestroy(){
+   unregisterReceiver(monitor);
+   main.removeCallbacksAndMessages(null);
+   if(display!=null)display.release();
+   if(reader!=null)reader.close();
+   if(worker!=null)worker.quitSafely();
+   if(projection!=null){projection.stop();projection=null;}
+   MainActivity a=owner.get();
+   if(a!=null && id!=null && id.equals(a.shareId))a.endShare();
+   super.onDestroy();
+  }
+ }
  private boolean failed;
  private android.widget.Button retry;
  private void showRetry(){
@@ -63,7 +189,7 @@ public class MainActivity extends Activity {
        if(!foreground){locked=enabledLock();return;}
        locked=false;
        if(toggle)getSharedPreferences("guard",MODE_PRIVATE).edit().putBoolean("enabled",!enabledLock()).commit();
-       deliver();
+       deliver();launchShare();
        if(!failed)web.setVisibility(View.VISIBLE);
        if(enabledLock())getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
        else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE);
@@ -80,8 +206,9 @@ public class MainActivity extends Activity {
  }
  protected void onStop(){
   foreground=false;
+  if(enabledLock() && !requesting)endShare();
   if(pendingMedia!=null){pendingMedia.deny();pendingMedia=null;}
-  web.evaluateJavascript("window.dispatchEvent(new Event('de-background'))",null);
+  if(shareId==null)web.evaluateJavascript("window.dispatchEvent(new Event('de-background'))",null);
   if(authSignal!=null){
     android.os.CancellationSignal previous=authSignal;
     authSignal=null;prompting=false;previous.cancel();
@@ -95,7 +222,7 @@ public class MainActivity extends Activity {
  protected void onResume(){
   super.onResume();
   foreground=true;
-  if(locked)unlock(false);
+  if(locked)unlock(false);else launchShare();
  }
  private PermissionRequest pendingMedia;
  private boolean trusted(PermissionRequest request){
@@ -128,6 +255,12 @@ public class MainActivity extends Activity {
  ValueCallback<android.net.Uri[]> chooser;
  protected void onActivityResult(int request,int result,android.content.Intent data){
   super.onActivityResult(request,result,data);
+  if(request==37){
+   requesting=false;
+   if(result!=RESULT_OK || data==null || shareId==null || !ready || !appPage(web.getUrl()))endShare();
+   else {grant=data;launchShare();}
+   return;
+  }
   if(request!=35 || chooser==null)return;
   android.net.Uri uri=result==RESULT_OK && data!=null?data.getData():null;
   chooser.onReceiveValue(uri!=null && "content".equals(uri.getScheme())?new android.net.Uri[]{uri}:null);
@@ -169,7 +302,8 @@ public class MainActivity extends Activity {
     failed=false;retry.setVisibility(View.GONE);web.setVisibility(View.VISIBLE);web.loadUrl(HOME);
   });
   WebSettings s=web.getSettings();
-  s.setUserAgentString(s.getUserAgentString()+" DigitalElitesAndroid/16");
+  s.setUserAgentString(s.getUserAgentString()+" DigitalElitesAndroid/18");
+  s.setMediaPlaybackRequiresUserGesture(false);
   s.setCacheMode(WebSettings.LOAD_NO_CACHE);
   s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);s.setSafeBrowsingEnabled(true);
   s.setJavaScriptEnabled(true);s.setDomStorageEnabled(true);s.setAllowFileAccess(false);s.setAllowContentAccess(false);
@@ -195,7 +329,7 @@ public class MainActivity extends Activity {
  });
   web.setWebViewClient(new WebViewClient(){
    @Override public void onPageStarted(WebView v,String url,android.graphics.Bitmap image){
-    ready=false;
+    ready=false;endShare();
     if(!appPage(url)){v.stopLoading();showRetry();}
    }
    @Override public void onPageFinished(WebView v,String url){
@@ -216,7 +350,11 @@ public class MainActivity extends Activity {
     if(!req.isForMainFrame())return true;
     android.net.Uri u=req.getUrl();
     if(appPage(u.toString()))return false;
+    if(shareId!=null && u.toString().equals("tz.digitalelites.community://share/stop/"+shareId)){endShare();return true;}
     if(!ready || locked || !foreground || !appPage(v.getUrl()))return true;
+    if(req.hasGesture() && u.toString().matches("tz[.]digitalelites[.]community://share/start/[a-f0-9-]{36}")){
+     beginShare(u.getLastPathSegment());return true;
+    }
     if(req.hasGesture() && "tz.digitalelites.community://guard/toggle".equals(u.toString())){
      unlock(true);return true;
     }
