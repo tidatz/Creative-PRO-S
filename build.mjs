@@ -43,3 +43,5 @@ await build({
 await build({entryPoints:["call-check.js"],bundle:true,minify:true,target:"chrome95",outfile:"public/call-check.js"});
 
 writeFileSync("public/release.json", JSON.stringify({release}));
+
+await build({entryPoints:["marketplace.js"],bundle:true,minify:true,target:"chrome95",outfile:"public/marketplace-app.js",define:{PUBLIC_URL:JSON.stringify(url),PUBLIC_KEY:JSON.stringify(key)}});
