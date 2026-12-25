@@ -1,0 +1,43 @@
+name: Verify WebRTC audio and video
+on:
+  workflow_dispatch:
+  push:
+    branches: ['feature/community-rc2-20261224']
+    paths: ['room.js', 'call-check.js', '.github/workflows/calls-test.yml']
+permissions:
+  contents: read
+jobs:
+  rtc:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci && npm run build
+        env:
+          SUPABASE_URL: https://fixture.supabase.co
+          SUPABASE_PUBLISHABLE_KEY: sb_publishable_fixture
+      - name: Verify received media in both directions
+        run: |
+          python3 -m venv /tmp/de-tests
+          source /tmp/de-tests/bin/activate
+          pip install -q playwright
+          python -m http.server 8861 --bind 127.0.0.1 --directory public &
+          python - <<'PY'
+          from playwright.sync_api import sync_playwright
+          with sync_playwright() as pw:
+              b=pw.chromium.launch(channel="chrome",args=["--autoplay-policy=no-user-gesture-required","--allow-loopback-in-peer-connection"])
+              p=b.new_page()
+              p.on("pageerror",lambda e:print(e))
+              p.goto("http://127.0.0.1:8861/call-check.html")
+              p.click("#run")
+              p.wait_for_function("!document.querySelector('#run').disabled",timeout=155000)
+              print(p.inner_text("body"))
+              assert p.locator("#checks li").count()==8
+              assert "limefaulu" in p.inner_text("#result")
+              b.close()
+          PY
