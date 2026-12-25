@@ -9,7 +9,7 @@ permissions:
 jobs:
   rtc:
     runs-on: ubuntu-latest
-    timeout-minutes: 6
+    timeout-minutes: 9
     steps:
       - uses: actions/checkout@v4
         with:
@@ -46,3 +46,44 @@ jobs:
           source /tmp/de-tests/bin/activate
           mkdir -p tmp
           DE_CHROMIUM="$(command -v google-chrome)" DE_REQUIRE_MEDIA=1 python tests/chat_ui.py
+      - name: Verify audio, camera and screen over a temporary TURN-only route
+        run: |
+          set -eu
+          source /tmp/de-tests/bin/activate
+          sudo apt-get -qq update
+          sudo apt-get -qq install -y coturn
+          sudo systemctl stop coturn || true
+          ip=$(hostname -I | awk '{print $1}')
+          export TEST_TURN_PASS=$(openssl rand -hex 20)
+          turnserver -n --listening-ip=127.0.0.1 --listening-port=43478 --relay-ip="$ip" \
+            --min-port=49200 --max-port=49240 --no-cli --no-tls --no-dtls --no-multicast-peers \
+            --realm=localhost --lt-cred-mech --user="ci:$TEST_TURN_PASS" --fingerprint \
+            --denied-peer-ip=0.0.0.0-255.255.255.255 --allowed-peer-ip="$ip" \
+            --pidfile=/tmp/de-turn.pid >/tmp/de-turn.log 2>&1 &
+          relay=$!
+          trap 'kill "$relay" || true' EXIT
+          python -m http.server 8862 --bind 127.0.0.1 --directory public &
+          python - <<'PY'
+          import os,json
+          from playwright.sync_api import sync_playwright
+          with sync_playwright() as pw:
+              b=pw.chromium.launch(channel="chrome",args=["--autoplay-policy=no-user-gesture-required","--allow-loopback-in-peer-connection"])
+              for mode in ("udp","tcp"):
+                  p=b.new_page()
+                  server=dict(urls="turn:127.0.0.1:43478?transport="+mode,username="ci",credential=os.environ['TEST_TURN_PASS'])
+                  p.add_init_script("""window.testPeers=[];
+                    window.RTCPeerConnection=class extends RTCPeerConnection{
+                     constructor(options){super({...options,iceServers:[SERVER],iceTransportPolicy:"relay"});testPeers.push(this)}
+                     close(){this.hadRelay=this.localDescription?.sdp.includes(" typ relay");super.close()}
+                    };
+                  """.replace("SERVER",json.dumps(server)))
+                  p.goto("http://127.0.0.1:8862/call-check.html")
+                  p.click("#run")
+                  p.wait_for_function("!document.querySelector('#run').disabled",timeout=115000)
+                  print(mode,p.inner_text("body"))
+                  assert p.locator("#checks li").count()==8
+                  assert "limefaulu" in p.inner_text("#result")
+                  assert p.evaluate("testPeers.length===2 && testPeers.every(pc=>pc.hadRelay)")
+                  p.close()
+              b.close()
+          PY
