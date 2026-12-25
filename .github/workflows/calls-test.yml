@@ -41,3 +41,8 @@ jobs:
               assert "limefaulu" in p.inner_text("#result")
               b.close()
           PY
+      - name: Verify two isolated chat clients with synthetic camera, microphone and desktop
+        run: |
+          source /tmp/de-tests/bin/activate
+          mkdir -p tmp
+          DE_CHROMIUM="$(command -v google-chrome)" DE_REQUIRE_MEDIA=1 python tests/chat_ui.py
