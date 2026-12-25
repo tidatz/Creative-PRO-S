@@ -5,7 +5,8 @@
   "main": "index.js",
   "scripts": {
     "test": "node test.mjs",
-    "build": "node build.mjs"
+    "build": "node build.mjs",
+    "test:all": "node test.mjs && node chat.test.mjs && node payment.test.cjs && node turn.test.cjs && node marketplace.test.mjs && node market-api.test.cjs && node market-ui.test.cjs && python3 apk-integrity.test.py"
   },
   "keywords": [],
   "author": "",

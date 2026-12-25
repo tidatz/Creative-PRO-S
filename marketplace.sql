@@ -32,8 +32,10 @@ create table de_market.sales(
  creator uuid not null references de_market.profiles,
  reference text not null unique, amount integer not null check(amount>0),
  commission integer not null check(commission>=0 and commission<=amount),
- paid_at timestamptz not null default now(), unique(buyer,course), check(buyer<>creator)
+ payment_fee integer check(payment_fee between 0 and amount),
+ paid_at timestamptz not null default now(), reversed_at timestamptz, check(buyer<>creator)
 );
+create unique index de_market_active_sale on de_market.sales(buyer,course) where reversed_at is null;
 create table de_market.progress(
  buyer uuid not null references de_market.profiles,
  lesson uuid not null references de_market.lessons,
@@ -74,7 +76,7 @@ create function public.de_market_file(op text,path text) returns boolean languag
  select from de_market.courses c where c.id::text=split_part(path,'/',1) and (
  (op='upload' and c.creator=auth.uid() and c.status='draft') or
  (op='read' and (c.creator=auth.uid() or cp_private.is_admin(auth.uid()) or
- (exists(select from de_market.sales s where s.course=c.id and s.buyer=auth.uid()) and exists(select from de_market.lessons l where l.course=c.id and l.attachment=path)))) ))
+ (exists(select from de_market.sales s where s.course=c.id and s.buyer=auth.uid() and s.reversed_at is null) and exists(select from de_market.lessons l where l.course=c.id and l.attachment=path)))) ))
 $$;
 revoke all on function public.de_market_file(text,text) from public,anon,authenticated;
 grant execute on function public.de_market_file(text,text) to authenticated;
@@ -90,7 +92,7 @@ begin
  if op='catalog' then
  return coalesce((select jsonb_agg(jsonb_build_object('id',mc.id,'title',mc.title,'category',mc.category,
  'description',mc.description,'price',mc.price,'creator',mp.name,'lessons',(select count(*) from de_market.lessons l where l.course=mc.id),
- 'reviews',coalesce((select jsonb_agg(jsonb_build_object('stars',r.stars,'message',r.message,'name',rp.name)) from de_market.reviews r join de_market.profiles rp on rp.id=r.buyer where r.course=mc.id and r.approved),'[]'::jsonb)) order by mc.created desc)
+ 'reviews',coalesce((select jsonb_agg(jsonb_build_object('stars',r.stars,'message',r.message,'name',rp.name)) from de_market.reviews r join de_market.profiles rp on rp.id=r.buyer where r.course=mc.id and r.approved and exists(select from de_market.sales ps where ps.buyer=r.buyer and ps.course=r.course and ps.reversed_at is null)),'[]'::jsonb)) order by mc.created desc)
  from de_market.courses mc join de_market.profiles mp on mp.id=mc.creator where mc.status='published'),'[]'::jsonb);
  end if;
  if uid is null then raise exception 'login_required';end if;
@@ -107,15 +109,20 @@ begin
  return jsonb_build_object('profile',case when p.id is not null then to_jsonb(p) end,'admin',admin,'community',public.cp_active(),
  'learning',coalesce((select jsonb_agg(jsonb_build_object('id',mc.id,'title',mc.title,'price',ms.amount,'total',(select count(*) from de_market.lessons l where l.course=mc.id),
  'done',(select count(*) from de_market.progress g join de_market.lessons l on l.id=g.lesson where g.buyer=uid and l.course=mc.id),
- 'certificate',(select id from de_market.certificates z where z.buyer=uid and z.course=mc.id))) from de_market.sales ms join de_market.courses mc on mc.id=ms.course where ms.buyer=uid),'[]'::jsonb),
- 'courses',case when p.creator then coalesce((select jsonb_agg(to_jsonb(mc)||jsonb_build_object('lesson_count',(select count(*) from de_market.lessons l where l.course=mc.id),'buyers',(select count(*) from de_market.sales s where s.course=mc.id),'earnings',(select coalesce(sum(s.amount-s.commission),0) from de_market.sales s where s.course=mc.id))) from de_market.courses mc where mc.creator=uid),'[]'::jsonb) else '[]'::jsonb end,
- 'earnings',(select coalesce(sum(amount-commission),0) from de_market.sales where creator=uid));
+ 'certificate',(select id from de_market.certificates z where z.buyer=uid and z.course=mc.id))) from de_market.sales ms join de_market.courses mc on mc.id=ms.course where ms.buyer=uid and ms.reversed_at is null),'[]'::jsonb),
+ 'courses',case when p.creator then coalesce((select jsonb_agg(to_jsonb(mc)||jsonb_build_object('lesson_count',(select count(*) from de_market.lessons l where l.course=mc.id),'buyers',(select count(*) from de_market.sales s where s.course=mc.id and s.reversed_at is null),'earnings',(select coalesce(sum(s.amount-s.commission),0) from de_market.sales s where s.course=mc.id and s.reversed_at is null))) from de_market.courses mc where mc.creator=uid),'[]'::jsonb) else '[]'::jsonb end,
+ 'earnings',(select coalesce(sum(amount-commission),0) from de_market.sales where creator=uid and reversed_at is null));
  end if;
  if op='admin' then
  if not admin then raise exception 'forbidden';end if;
  return jsonb_build_object('courses',(select count(*) from de_market.courses),'creators',(select count(*) from de_market.profiles where creator),
- 'learners',(select count(*) from de_market.profiles),'gross',(select coalesce(sum(amount),0) from de_market.sales),
- 'commission',(select coalesce(sum(commission),0) from de_market.sales),
+ 'learners',(select count(*) from de_market.profiles),'gross',(select coalesce(sum(amount),0) from de_market.sales where reversed_at is null),
+ 'commission',(select coalesce(sum(commission),0) from de_market.sales where reversed_at is null),
+ 'collection_fees',(select coalesce(sum(payment_fee),0) from de_market.sales where reversed_at is null),
+ 'platform_net',(select coalesce(sum(case when reversed_at is null then commission-payment_fee else -payment_fee end),0) from de_market.sales where payment_fee is not null),
+ 'unreconciled_sales',(select count(*) from de_market.sales where reversed_at is null and payment_fee is null),
+ 'reversed_sales',(select coalesce(sum(amount),0) from de_market.sales where reversed_at is not null),
+ 'unreconciled_orders',coalesce((select jsonb_agg(jsonb_build_object('id',o.id,'amount',o.amount,'reference',o.reference)) from de_market.orders o join de_market.sales s on s.reference=o.reference where s.reversed_at is null and s.payment_fee is null),'[]'::jsonb),
  'community_members',(select count(*) from cp_private.members where not blocked),
  'community_revenue',(select coalesce(sum(amount),0) from cp_private.payments where status='Imethibitishwa'),
  'review_queue',coalesce((select jsonb_agg(to_jsonb(mc)) from de_market.courses mc where mc.status='review'),'[]'::jsonb),
@@ -149,7 +156,7 @@ begin
  if c.creator<>uid or not p.creator then raise exception 'forbidden';end if;
  return coalesce((select jsonb_agg(jsonb_build_object('name',mp.name,'amount',ms.amount,'paid_at',ms.paid_at,
  'done',(select count(*) from de_market.progress g join de_market.lessons l on l.id=g.lesson where g.buyer=ms.buyer and l.course=cid),
- 'total',(select count(*) from de_market.lessons where course=cid))) from de_market.sales ms join de_market.profiles mp on mp.id=ms.buyer where ms.course=cid),'[]'::jsonb);
+ 'total',(select count(*) from de_market.lessons where course=cid))) from de_market.sales ms join de_market.profiles mp on mp.id=ms.buyer where ms.course=cid and ms.reversed_at is null),'[]'::jsonb);
  end if;
  if op='publish' or op='return_draft' then
  if not admin or c.status<>'review' then raise exception 'forbidden';end if;
@@ -159,7 +166,7 @@ begin
  if not admin then raise exception 'forbidden';end if;
  update de_market.reviews set approved=true where course=cid and buyer=(data->>'buyer')::uuid; return 'true';
  end if;
- if not exists(select from de_market.sales s where s.course=cid and s.buyer=uid) then raise exception 'purchase_required';end if;
+ if not exists(select from de_market.sales s where s.course=cid and s.buyer=uid and s.reversed_at is null) then raise exception 'purchase_required';end if;
  if op='learn' then
  return jsonb_build_object('title',c.title,'lessons',coalesce((select jsonb_agg(to_jsonb(l)||jsonb_build_object('done',exists(select from de_market.progress g where g.lesson=l.id and g.buyer=uid)) order by position) from de_market.lessons l where l.course=cid),'[]'::jsonb));
  elsif op='complete' then
