@@ -22,19 +22,10 @@ jobs:
             "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-35' 'build-tools;35.0.0'
           fi
           bash android/build.sh --unsigned
-          "$TOOLS/aapt2" dump badging out/DigitalElites-unsigned.apk | grep -F "name='tz.digitalelites.live' versionCode='17'"
+          "$TOOLS/aapt2" dump badging out/DigitalElites-unsigned.apk | grep -F "name='tz.digitalelites.live' versionCode='18'"
           "$TOOLS/zipalign" -c 4 out/DigitalElites-unsigned.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: DigitalElites-17-unsigned
+          name: DigitalElites-18-unsigned
           path: out/DigitalElites-unsigned.apk
           retention-days: 7
-      - name: Stage Android Open Source Project signing library for offline signing
-        run: |
-          curl --fail --silent --show-error --location --proto '=https' 'https://dl.google.com/dl/android/maven2/com/android/tools/build/apksig/8.7.3/apksig-8.7.3.jar' -o apksig.jar
-          sha256sum apksig.jar
-      - uses: actions/upload-artifact@v4
-        with:
-          name: android-apksig
-          path: apksig.jar
-          retention-days: 1
