@@ -1,14 +1,16 @@
 # Digital Elites by Creative PRO’S
 
-Web 5.0-rc4 · https://digital-elites.vercel.app/ · Android 5.0-rc4 (16) inasubiri saini ya awali. Uanachama ni TSh 2,000 kwa mwezi wa kalenda. Kila malipo huanzishwa na mwanachama. Hakuna makato ya moja kwa moja.
+Web 5.0-rc4 · https://digital-elites.vercel.app/ · Android Digital Elites Live 5.0-rc5 (17). Uanachama ni TSh 2,000 kwa mwezi wa kalenda. Kila malipo huanzishwa na mwanachama. Hakuna makato ya moja kwa moja.
 
 ## Kuanza kwenye Android
 
-DigitalElites-3.8.2.apk ilipakia tovuti kutoka kwenye APK. Sasisho la kwanza la Android linahitaji saini ya awali ya tz.digitalelites.community. Usifute app ukitafuta saini. Baada ya kusakinisha toleo 16 unaweza kuhitaji kuingia tena kwa sababu anwani ya app imebadilika.
+Digital Elites Live (tz.digitalelites.live) inasakinishwa kando ya Digital Elites ya zamani (tz.digitalelites.community). Ingia kwa akaunti yako. Usifute app ya zamani kabla ya kuhakiki akaunti kwenye app mpya. Ikiwa Android inakuuliza uchague app ya kufungua kiungo cha Google, chagua Digital Elites Live.
 
-Toleo 16 hufungua https://digital-elites.vercel.app/ ndani ya WebView na linahitaji intaneti. Gusa alama ya refresh juu ili kukagua release.json na kupakia toleo jipya la web. Maliza kupiga simu, kurekodi au kupakia faili kwanza. Ukighairi sasisho, rasimu inabaki. Mabadiliko ya ruhusa za Android, WebView, au msimbo wa Java yatahitaji APK nyingine.
+Toleo 17 hufungua https://digital-elites.vercel.app/ ndani ya WebView na linahitaji intaneti. Gusa alama ya refresh juu ili kukagua release.json na kupakia toleo jipya la web. Maliza kupiga simu, kurekodi au kupakia faili kwanza. Ukighairi sasisho, rasimu inabaki. Mabadiliko ya ruhusa za Android, WebView, au msimbo wa Java yatahitaji APK nyingine.
 
-Jaribu kwenye simu mbili za majaribio. Sakinisha sasisho lenye saini sahihi juu ya toleo la zamani, ingia, thibitisha kufuli, kamera na ruhusa ya sauti, kisha chapisha build nyingine kwenye mazingira ya majaribio yanayolingana na anwani ya build ya majaribio. Gusa refresh ukiwa kwenye chat, hakikisha chat inafunguka tena na toleo jipya linaonekana. Zima intaneti, jaribu tena na hakikisha toleo lililofunguliwa halifungwi. Washa intaneti ili kujaribu tena.
+Saini ya toleo 17 (cheti SHA-256) ni 4C:F0:D1:1E:69:1B:5E:AD:FD:BC:FD:E5:52:83:F0:7A:09:AB:28:7A:C1:30:6B:C5:BC:D0:8C:77:1B:50:92:3D. Sasisho lijalo la Android linahitaji kitambulisho hiki cha Live, versionCode kubwa kuliko 17 na ufunguo uleule wa Live. Faili la ufunguo na nenosiri hayahifadhiwi katika GitHub. GitHub Actions hujenga APK isiyo na saini kwa ukaguzi pekee.
+
+Jaribu kwenye simu mbili za majaribio. Sakinisha Digital Elites Live kando ya app ya awali, ingia, thibitisha kufuli, kamera na ruhusa ya sauti, kisha chapisha build nyingine kwenye mazingira ya majaribio yanayolingana na anwani ya build ya majaribio. Gusa refresh ukiwa kwenye chat, hakikisha chat inafunguka tena na toleo jipya linaonekana. Zima intaneti, jaribu tena na hakikisha toleo lililofunguliwa halifungwi. Washa intaneti ili kujaribu tena.
 
 ## Muundo wa mradi
 
@@ -79,7 +81,7 @@ Android na web hutumia digital-elites.vercel.app kwa malipo. Ombi linalosubiri l
 
 ## 5.0-rc1 · 24 December 2026
 
-The public Vercel web build includes the 3.8 fixes and selected roadmap features. Android 16 (versionCode) loads the production web release. Legacy installations need one signed upgrade. Android 11+ uses strong biometrics or the device credential as a local app lock. It does not replace Supabase authentication. Test enrollment, cancellation, backgrounding, relaunch and disabling on physical hardware before release.
+The public Vercel web build includes the 3.8 fixes and selected roadmap features. Digital Elites Live (versionCode 17) loads the production web release and installs separately from the legacy package. Android 11+ uses strong biometrics or the device credential as a local app lock. It does not replace Supabase authentication. Test enrollment, cancellation, backgrounding, relaunch and disabling on physical hardware before release.
 
 - Private video playback speed, opt-in next lesson, PiP where supported, file validation and countdowns. Upload cap remains 50 MiB.
 - Private profile metadata shared with the TIDA Auth identity, lesson progress and recently watched history, Google Calendar event drafts (one hour, editable), monthly confirmed revenue in TZS, filtering within the latest 100 chat messages.
