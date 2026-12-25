@@ -5,8 +5,9 @@ module.exports = async function turn(req, res) {
   res.setHeader("Access-Control-Allow-Headers","authorization,content-type");
   res.setHeader("Access-Control-Allow-Methods","POST,OPTIONS");
   if (req.method==="OPTIONS") return res.status(204).end();
-  if (req.method!=="POST") return res.status(405).end();
   const {TURN_KEY_ID:id,TURN_KEY_API_TOKEN:token,SUPABASE_URL:url,SUPABASE_PUBLISHABLE_KEY:apikey}=process.env;
+  if(req.method==="GET")return res.status(200).json({configured:Boolean(id&&token&&url&&apikey)});
+  if(req.method!=="POST")return res.status(405).end();
   const authorization=req.headers.authorization;
   if(!authorization?.startsWith("Bearer "))return res.status(401).end();
   if(!id||!token)return res.status(200).json({iceServers:[]});
@@ -25,6 +26,7 @@ module.exports = async function turn(req, res) {
     const servers=iceServers.map(({urls,username,credential})=>({
       urls:[urls].flat().filter(x=>/^turns?:[^/]+/i.test(x)&&!x.includes(":53?")),username,credential
     })).filter(s=>s.urls.length&&s.username&&s.credential);
+    if(!servers.length)return res.status(503).end();
     return res.status(200).json({iceServers:servers});
   } catch { return res.status(503).end(); }
 };
