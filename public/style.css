@@ -2614,3 +2614,9 @@ button:disabled { opacity: .55; cursor: not-allowed; }
 #community .writeRow button[title]{height:42px}
 #community .writeRow [data-chat=send] svg{color:#17100b}
 #community .msgMeta button[title]:hover{background:#ffffff15}
+#room .participants video.audioOnly{height:58px;object-fit:contain}
+#room .participants small{display:block;overflow-wrap:anywhere}
+#room .participants video:not(.audioOnly){object-fit:contain;max-height:32dvh}
+#room.sharing #screen,#room #mute[aria-pressed=true]{background:#a03027;color:white}
+#room .callTools{position:sticky;bottom:0;background:#232329;padding-block:5px;margin:0}
+#room .callTools button{flex:1;min-width:78px;font-size:13px;line-height:1.15;white-space:normal}
