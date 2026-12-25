@@ -212,7 +212,7 @@ export function community({db,user,admin,t,esc,notice,fail,showDialog,dt,searchM
    const token=(await db.auth.getSession()).data.session?.access_token;
    if(!token)return [];
    const url=location.hostname==="creativepros.invalid"?"https://digital-elites.vercel.app/api/turn":"/api/turn";
-   const response=await fetch(url,{method:"POST",headers:{Authorization:"Bearer "+token},signal:AbortSignal.timeout(6000)});
+   const response=await fetch(url,{method:"POST",headers:{Authorization:"Bearer "+token},signal:AbortSignal.timeout(11000)});
    if(response.ok)return (await response.json()).iceServers||[];
   }catch{}
   return [];
