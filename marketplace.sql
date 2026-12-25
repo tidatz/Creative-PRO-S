@@ -14,7 +14,7 @@ create table de_market.courses(
  title text not null check(length(trim(title)) between 3 and 120),
  category text not null check(length(trim(category)) between 2 and 60),
  description text not null check(length(trim(description)) between 10 and 4000),
- price integer not null check(price between 100 and 10000000),
+ price integer not null check(price between 500 and 10000000),
  status text not null default 'draft' check(status in ('draft','review','published')),
  created timestamptz not null default now()
 );
@@ -23,6 +23,7 @@ create table de_market.lessons(
  position integer not null check(position between 1 and 100),
  title text not null check(length(trim(title)) between 2 and 120),
  body text not null check(length(trim(body)) between 1 and 50000),
+ attachment text,
  unique(course,position)
 );
 create table de_market.sales(
@@ -56,7 +57,7 @@ create table de_market.settings(
  singleton boolean primary key default true check(singleton),
  commission_bps integer check(commission_bps between 0 and 10000)
 );
-insert into de_market.settings(singleton) values(true);
+insert into de_market.settings(singleton,commission_bps) values(true,2000);
 revoke all on all tables in schema de_market from public,anon,authenticated;
 alter table de_market.profiles enable row level security;
 alter table de_market.courses enable row level security;
@@ -66,6 +67,19 @@ alter table de_market.progress enable row level security;
 alter table de_market.reviews enable row level security;
 alter table de_market.certificates enable row level security;
 alter table de_market.settings enable row level security;
+
+insert into storage.buckets(id,name,public,file_size_limit,allowed_mime_types) values('de-market-media','de-market-media',false,52428800,array['video/mp4','video/webm','application/pdf']);
+create function public.de_market_file(op text,path text) returns boolean language sql stable security definer set search_path='' as $$
+ select cp_private.session_status()='ok' and path ~ '^[a-f0-9-]{36}/[a-f0-9-]{36}[.](mp4|webm|pdf)$' and exists(
+ select from de_market.courses c where c.id::text=split_part(path,'/',1) and (
+ (op='upload' and c.creator=auth.uid() and c.status='draft') or
+ (op='read' and (c.creator=auth.uid() or cp_private.is_admin(auth.uid()) or
+ (exists(select from de_market.sales s where s.course=c.id and s.buyer=auth.uid()) and exists(select from de_market.lessons l where l.course=c.id and l.attachment=path)))) ))
+$$;
+revoke all on function public.de_market_file(text,text) from public,anon,authenticated;
+grant execute on function public.de_market_file(text,text) to authenticated;
+create policy de_market_media_insert on storage.objects for insert to authenticated with check(bucket_id='de-market-media' and public.de_market_file('upload',name));
+create policy de_market_media_read on storage.objects for select to authenticated using(bucket_id='de-market-media' and public.de_market_file('read',name));
 
 create function public.de_marketplace(op text, data jsonb default '{}') returns jsonb
 language plpgsql security definer set search_path='' as $$
@@ -120,7 +134,8 @@ begin
  if op='add_lesson' or op='submit' then
  if not p.creator or c.creator<>uid or c.status<>'draft' then raise exception 'forbidden';end if;
  if op='add_lesson' then
- insert into de_market.lessons(course,position,title,body) values(cid,(select coalesce(max(position),0)+1 from de_market.lessons where course=cid),trim(data->>'title'),trim(data->>'body')) returning id into lid;
+ if nullif(data->>'attachment','') is not null and (not public.de_market_file('upload',data->>'attachment') or split_part(data->>'attachment','/',1)<>cid::text or not exists(select from storage.objects where bucket_id='de-market-media' and name=data->>'attachment')) then raise exception 'invalid_attachment';end if;
+ insert into de_market.lessons(course,position,title,body,attachment) values(cid,(select coalesce(max(position),0)+1 from de_market.lessons where course=cid),trim(data->>'title'),trim(data->>'body'),nullif(data->>'attachment','')) returning id into lid;
  return to_jsonb(lid);
  end if;
  if not exists(select from de_market.lessons where course=cid) then raise exception 'lesson_required';end if;
@@ -168,21 +183,4 @@ end $$;
 revoke all on function public.de_marketplace(text,jsonb) from public,anon,authenticated;
 grant execute on function public.de_marketplace(text,jsonb) to anon,authenticated;
 
--- Only a trusted, separately verified payment integration can grant course access.
--- Never invoke from the browser or reuse the community membership webhook.
-create function public.de_market_verified_sale(buyer_id uuid,course_id uuid,provider_reference text,paid_amount integer)
-returns uuid language plpgsql security definer set search_path='' as $$
-declare c de_market.courses; bps integer; sale_id uuid;
-begin
- select * into c from de_market.courses where id=course_id for update;
- select commission_bps into bps from de_market.settings where singleton;
- if bps is null or c.id is null or c.status<>'published' or c.price<>paid_amount or c.creator=buyer_id or provider_reference !~ '^[a-zA-Z0-9_-]{5,100}$' then raise exception 'invalid_sale';end if;
- select id into sale_id from de_market.sales where reference=provider_reference and buyer=buyer_id and course=course_id and amount=paid_amount;
- if sale_id is not null then return sale_id;end if;
- insert into de_market.sales(buyer,course,creator,reference,amount,commission)
- values(buyer_id,course_id,c.creator,provider_reference,paid_amount,floor(paid_amount::numeric*bps/10000)::integer) returning id into sale_id;
- return sale_id;
-end $$;
-revoke all on function public.de_market_verified_sale(uuid,uuid,text,integer) from public,anon,authenticated;
-grant execute on function public.de_market_verified_sale(uuid,uuid,text,integer) to service_role;
 commit;

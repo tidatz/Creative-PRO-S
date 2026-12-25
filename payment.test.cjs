@@ -27,7 +27,7 @@ global.fetch = async (url, opts) => {
   else if (url.endsWith("/cp_gateway")) {
     const { action } = JSON.parse(opts.body);
     if (action === "settle") settled++;
-    reply = { request_id: "123", status: "Inasubiri" };
+    reply = { request_id: "123", amount: 2000, status: "Inasubiri" };
   } else if (url.endsWith("/payments")) {
     assert.equal(JSON.parse(opts.body).details.amount, 2000);
     reply = { data: { reference } };

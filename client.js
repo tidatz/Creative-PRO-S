@@ -170,7 +170,10 @@ async function endSession(reason) {
   }
   // Sign-out is local: other TIDA devices are not signed out.
 }
+let communityFee=2000;
+const feeText=()=> "TSh "+communityFee.toLocaleString("en-US");
 async function rpc(op = "read", data = {}) {
+  if(op==="read"||op==="join"){const price=await db.rpc("de_community_price");if(!price.error&&Number.isInteger(price.data))communityFee=price.data;}
   const stamp = authEpoch;
   const r = await db.rpc("cp_app", { op, data });
   if (stamp !== authEpoch) throw Error("session_changed");
@@ -1330,7 +1333,7 @@ function stats() {
       [
         "cash-outline",
         "Mapato ya mwezi",
-        "TSh " + (counts[5][1] * 2000).toLocaleString("en-US"),
+        "TSh " + paid.filter(p=>month(Date.parse(p.reviewed||p.sent))===new Date().toISOString().slice(0,7)).reduce((sum,p)=>sum+Number(p.amount),0).toLocaleString("en-US"),
       ],
     ]
       .map(
@@ -1432,7 +1435,7 @@ function dashboard() {
     ? (en ? "Until " : "Hadi ") + dt(me.expires) + " EAT"
     : me.admin
       ? "Msimamizi"
-      : "TSh 2,000 kwa mwezi";
+      : feeText()+" kwa mwezi";
   const access = active
     ? "Uanachama hai"
     : pending
@@ -1459,7 +1462,7 @@ function dashboard() {
     p.status +
     "</span></div><p>" +
     esc(p.ref) +
-    " · TSh 2,000<br>" +
+    " · TSh "+Number(p.amount).toLocaleString("en-US")+"<br>" +
     dt(p.sent) +
     "</p>" +
     (screen === "admin" ? esc(p.method) : "") +
@@ -1491,7 +1494,7 @@ function dashboard() {
       return (
         `<div class="eyebrow">${en ? "Member dashboard" : "Dashibodi ya mwanachama"}</div><h1>${en ? "Welcome" : "Karibu"}, ${esc(me.name.trim().split(" ")[0])}!</h1>
         ${continueTile(old)}<div class="panels"><article class="passcard ${active ? "valid" : "due"}">` +
-        `<h3>${ic("checkmark-circle-outline")}Uanachama wako</h3><strong class="status">${active ? "Hai" : pending ? "Inasubiri" : me.expires ? "Imeisha" : "Haujaanza"}</strong><p>${until}</p>${active && !me.admin && Date.parse(me.expires) > now ? `<span class="countdown" data-kind="membership" data-countdown="${Date.parse(me.expires)}">${countdownLabel(Date.parse(me.expires))}</span>` : ""}${btn("pay", pending ? tr("Check payment", "Kagua malipo") : active ? "Angalia malipo" : tr("Pay TSh 2,000", "Lipa TSh 2,000"))}</article><article class="next livecard"><h3>${ic("videocam-outline")}${next && Date.parse(next.starts) <= Date.now() ? (en ? "Live session" : "Kipindi cha moja kwa moja") : "Kipindi kijacho"}</h3><h2 translate="${next ? "no" : "yes"}">${next ? esc(next.title) : "Ratiba mpya itaonekana hapa"}</h2><p>${next ? dt(next.starts) + " EAT" : "Unaweza kutafuta rekodi za awali."}</p>${next && Date.parse(next.starts) > now ? `<span class="countdown" data-countdown="${Date.parse(next.starts)}">${countdownLabel(Date.parse(next.starts))}</span>` : ""}${next?.url && /^https:\/\//i.test(next.url) && Date.parse(next.starts) <= Date.now() ? '<a class="wide" rel="noopener noreferrer" href="' + esc(next.url) + '">Fungua kiungo cha kipindi</a>' : btn(next ? "sessions" : "replays", next ? "Angalia ratiba" : "Tazama rekodi")}</article></div>${tile("chat", "chatbubbles-outline", "Gumzo la jamii", "Uliza swali au shiriki kazi yako")}<div class="line"><h2>Masomo ya karibuni</h2>${btn("replays", "Yote →", "clear")}</div><section class="grid">${
+        `<h3>${ic("checkmark-circle-outline")}Uanachama wako</h3><strong class="status">${active ? "Hai" : pending ? "Inasubiri" : me.expires ? "Imeisha" : "Haujaanza"}</strong><p>${until}</p>${active && !me.admin && Date.parse(me.expires) > now ? `<span class="countdown" data-kind="membership" data-countdown="${Date.parse(me.expires)}">${countdownLabel(Date.parse(me.expires))}</span>` : ""}${btn("pay", pending ? tr("Check payment", "Kagua malipo") : active ? "Angalia malipo" : tr("Pay "+feeText(), "Lipa "+feeText()))}</article><article class="next livecard"><h3>${ic("videocam-outline")}${next && Date.parse(next.starts) <= Date.now() ? (en ? "Live session" : "Kipindi cha moja kwa moja") : "Kipindi kijacho"}</h3><h2 translate="${next ? "no" : "yes"}">${next ? esc(next.title) : "Ratiba mpya itaonekana hapa"}</h2><p>${next ? dt(next.starts) + " EAT" : "Unaweza kutafuta rekodi za awali."}</p>${next && Date.parse(next.starts) > now ? `<span class="countdown" data-countdown="${Date.parse(next.starts)}">${countdownLabel(Date.parse(next.starts))}</span>` : ""}${next?.url && /^https:\/\//i.test(next.url) && Date.parse(next.starts) <= Date.now() ? '<a class="wide" rel="noopener noreferrer" href="' + esc(next.url) + '">Fungua kiungo cha kipindi</a>' : btn(next ? "sessions" : "replays", next ? "Angalia ratiba" : "Tazama rekodi")}</article></div>${tile("chat", "chatbubbles-outline", "Gumzo la jamii", "Uliza swali au shiriki kazi yako")}<div class="line"><h2>Masomo ya karibuni</h2>${btn("replays", "Yote →", "clear")}</div><section class="grid">${
           library(old, 3) || "<p>Hakuna rekodi bado.</p>"
         }</section>`
       );
@@ -1533,14 +1536,14 @@ ${input("payer", tr("First and last name", "Jina la kwanza na la mwisho"), "text
         order
           ? tr("Resume request", "Endelea na ombi")
           : failed
-            ? tr("Retry payment · TSh 2,000", "Lipa tena · TSh 2,000")
-            : tr("Pay TSh 2,000", "Lipa TSh 2,000"),
+            ? tr("Retry payment · "+feeText(), "Lipa tena · "+feeText())
+            : tr("Pay "+feeText(), "Lipa "+feeText()),
         "checkout",
       );
       const body = me.admin
         ? "Una ruhusa za msimamizi."
         : order?.ref
-          ? `<article class="pin"><h3>${tr("Check your phone", "Angalia simu yako")}</h3><p>${tr("Approve TSh 2,000 in your network’s PIN prompt. We’ll check automatically.", "Thibitisha TSh 2,000 kwenye ombi la PIN la mtandao wako. Tutakagua malipo kiotomatiki.")}</p><small>${tr("Missed the prompt? Wait for the result before retrying. If charged, do not pay again.", "Ombi limepita? Subiri majibu kabla ya kujaribu tena. Ukikatwa pesa, usilipe tena.")}</small>${btn("check", tr("Check payment status", "Kagua hali ya malipo"))}</article>`
+          ? `<article class="pin"><h3>${tr("Check your phone", "Angalia simu yako")}</h3><p>${tr("Approve the amount shown in your network’s PIN prompt. We’ll check automatically.", "Thibitisha kiasi kilichoonyeshwa kwenye ombi la PIN la mtandao wako. Tutakagua malipo kiotomatiki.")}</p><small>${tr("Missed the prompt? Wait for the result before retrying. If charged, do not pay again.", "Ombi limepita? Subiri majibu kabla ya kujaribu tena. Ukikatwa pesa, usilipe tena.")}</small>${btn("check", tr("Check payment status", "Kagua hali ya malipo"))}</article>`
           : !enabled
             ? checking
               ? "<article>Inakagua huduma ya malipo…</article>"
@@ -1566,7 +1569,7 @@ ${input("payer", tr("First and last name", "Jina la kwanza na la mwisho"), "text
                     ) +
                     "</p>"
                   : "") + checkout;
-      return `<h1>${tr("Membership", "Uanachama")}</h1><div class="panels billing"><div><article class="price"><small>${tr("ONE MONTH", "MWEZI MMOJA")}</small><strong>TSh 2,000</strong><span>${tr("No automatic renewal", "Hakuna makato ya moja kwa moja")}</span></article>
+      return `<h1>${tr("Membership", "Uanachama")}</h1><div class="panels billing"><div><article class="price"><small>${tr("ONE MONTH", "MWEZI MMOJA")}</small><strong>${feeText()}</strong><span>${tr("No automatic renewal", "Hakuna makato ya moja kwa moja")}</span></article>
 ${active && !me.admin ? '<article class="paid">' + tr("Active", "Uanachama hai") + " · " + until + "</article>" : ""}
 ${active && !order && !me.admin ? '<details class="renew"><summary>' + tr("Add another month", "Ongeza mwezi mwingine") + "</summary>" + body + "</details>" : body}</div>
 <div><details class="receipts"><summary>Historia ya malipo <span>(${mine.length})</span></summary>${mine.map(list).join("") || "Hujalipa bado."}</details></div></div>`;
@@ -1680,7 +1683,7 @@ function render() {
   $(".wait").setAttribute("aria-label", en ? "Loading" : "Inapakia");
   draw();
   const head = main.querySelector(".identity,header");
-  if (head) head.insertAdjacentHTML("beforeend", languageButton());
+  if (head) head.insertAdjacentHTML("beforeend", languageButton()+'<a href="/" class="clear">Courses</a>');
   else main.insertAdjacentHTML("afterbegin", languageButton());
   main.querySelectorAll("input[type=password]").forEach((field) => {
     const box = document.createElement("div");
@@ -2255,8 +2258,8 @@ async function act(k, d, el) {
       if (
         !confirm(
           tr(
-            "Send a TSh 2,000 payment request to ",
-            "Tuma ombi la TSh 2,000 kwa ",
+            "Send a "+feeText()+" payment request to ",
+            "Tuma ombi la "+feeText()+" kwa ",
           ) +
             local.slice(0, 4) +
             " " +
@@ -2268,7 +2271,7 @@ async function act(k, d, el) {
       )
         return;
       paymentDraft = { uid: user.id, payer: first + " " + last, phone: local };
-      d = { phone, first, last };
+      d = { phone, first, last, expected_amount: communityFee };
     }
     const action =
       el?.querySelector("button") ||
