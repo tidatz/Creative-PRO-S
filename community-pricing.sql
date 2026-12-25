@@ -1,5 +1,5 @@
 begin;
-create table cp_private.community_price(singleton boolean primary key default true check(singleton),amount integer not null check(amount between 500 and 10000000));
+create table cp_private.community_price(singleton boolean primary key default true check(singleton),amount integer not null check(amount>=500));
 insert into cp_private.community_price values(true,2000);
 revoke all on cp_private.community_price from public,anon,authenticated;
 alter table cp_private.community_price enable row level security;
@@ -17,7 +17,7 @@ revoke all on function public.de_community_price(integer) from public,anon,authe
 grant execute on function public.de_community_price(integer) to anon,authenticated;
 -- Existing pending and settled records are untouched.
 alter table cp_private.payments drop constraint payments_amount_check;
-alter table cp_private.payments add constraint payments_amount_range check(amount between 500 and 10000000);
+alter table cp_private.payments add constraint payments_amount_range check(amount>=500);
 alter table cp_private.payments alter column amount set default public.de_community_price();
 create or replace function public.cp_gateway(token text,action text,who uuid default null,request uuid default null,reference text default null,result text default null)
 returns jsonb language plpgsql security definer set search_path='' set timezone='Africa/Dar_es_Salaam' as $$
@@ -29,7 +29,7 @@ begin
  if not found then raise exception 'member'; end if;
  select * into p from cp_private.payments where member=who and status='Inasubiri' for update;
  if p.id is null then
- if coalesce(result,'2000') !~ '^[0-9]{1,8}$' or coalesce(result,'2000')::integer<>public.de_community_price() then raise exception 'price_changed';end if;
+ if coalesce(result,'2000') !~ '^[0-9]{1,10}$' or coalesce(result,'2000')::integer<>public.de_community_price() then raise exception 'price_changed';end if;
  if exists(select 1 from cp_private.payments where member=who and sent>now()-interval '1 minute') or (select count(*) from cp_private.payments where member=who and sent>now()-interval '1 hour')>=5 then raise exception 'slow';end if;
  insert into cp_private.payments(member,method,amount) values(who,'Snippe',coalesce(result,'2000')::integer) returning * into p;
  end if;

@@ -171,7 +171,9 @@ async function endSession(reason) {
   // Sign-out is local: other TIDA devices are not signed out.
 }
 let communityFee=2000;
+const pendingFee=()=>Number(state?.payments?.find(p=>p.member===user?.id&&p.status==="Inasubiri")?.amount??communityFee);
 const feeText=()=> "TSh "+communityFee.toLocaleString("en-US");
+const pendingFeeText=()=> "TSh "+pendingFee().toLocaleString("en-US");
 async function rpc(op = "read", data = {}) {
   if(op==="read"||op==="join"){const price=await db.rpc("de_community_price");if(!price.error&&Number.isInteger(price.data))communityFee=price.data;}
   const stamp = authEpoch;
@@ -2258,8 +2260,8 @@ async function act(k, d, el) {
       if (
         !confirm(
           tr(
-            "Send a "+feeText()+" payment request to ",
-            "Tuma ombi la "+feeText()+" kwa ",
+            "Send a "+pendingFeeText()+" payment request to ",
+            "Tuma ombi la "+pendingFeeText()+" kwa ",
           ) +
             local.slice(0, 4) +
             " " +
@@ -2271,7 +2273,7 @@ async function act(k, d, el) {
       )
         return;
       paymentDraft = { uid: user.id, payer: first + " " + last, phone: local };
-      d = { phone, first, last, expected_amount: communityFee };
+      d = { phone, first, last, expected_amount: pendingFee() };
     }
     const action =
       el?.querySelector("button") ||
