@@ -39,8 +39,8 @@ def respond(route):
         uploaded[url.split("/")[-1]]=payload.get_payload()[-1].get_payload(decode=True) if payload.is_multipart() else r.post_data_buffer
         v={"Key":"fixture"}
     route.fulfill(json=v,headers={"Access-Control-Allow-Origin":"*"})
-def page(w):
-    t=b.new_page(viewport={"width":w,"height":850})
+def page(w,android=False):
+    t=b.new_page(viewport={"width":w,"height":850},**({"user_agent":"Mozilla/5.0 (Linux; Android 14; wv) DigitalElitesAndroid/16"} if android else {}))
     t.on("pageerror",lambda e:errors.append(str(e)))
     t.set_default_timeout(12000)
     t.route("https://digital-elites.vercel.app/*",lambda r:r.fulfill(path="public/"+(r.request.url.split("/")[-1].split("?")[0] or "index.html")))
@@ -48,7 +48,7 @@ def page(w):
     t.route("https://digital-elites.vercel.app/api/turn",lambda r:r.fulfill(json={"iceServers":[]},headers={"Access-Control-Allow-Origin":"*"}))
     t.route_web_socket("**/*",lambda ws:None)
     t.add_init_script("localStorage.setItem('de:intro','seen')")
-    t.goto("https://digital-elites.vercel.app/index.html")
+    t.goto("https://digital-elites.vercel.app/")
     t.fill("[name=email]","test@example.org");t.fill("[name=password]","testpass")
     t.locator("form button:not([type])").first.click()
     t.locator("nav [data-action=chat]").click()
@@ -56,7 +56,7 @@ def page(w):
     return t
 with sync_playwright() as pw:
     b=pw.chromium.launch(executable_path=os.environ["DE_CHROMIUM"],args=["--no-sandbox","--disable-gpu","--allow-loopback-in-peer-connection","--use-fake-device-for-media-stream","--use-fake-ui-for-media-stream","--autoplay-policy=no-user-gesture-required"])
-    a=page(390)
+    a=page(390,android=True)
     def click(k):a.locator('[data-chat="'+k+'"]').first.click()
     a.click("#msg-1 .msgText");a.wait_for_selector("#quote:not([hidden])");click("cancel")
     for dx in [68,-68]:
