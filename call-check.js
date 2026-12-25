@@ -37,27 +37,30 @@ run.onclick=async()=>{
   throw Error(title);
  }
  const panels=[document.createElement("div"),document.createElement("div")];
+ for(const panel of panels){panel.hidden=true;document.body.append(panel)}
  try{
   await ctx.resume();
   for(const panel of panels)stops.push(await joinRoom(panel,api,x=>x,()=>{},false,()=>true,()=>{},media,pc=>pcs.push(pc)));
   await until(()=>pcs.length===2&&pcs.every(pc=>pc.connectionState==="connected"),"Muunganisho wa WebRTC",35000);
   await until(async()=> (await Promise.all(pcs.map(async pc=>[...(await pc.getStats()).values()].some(x=>x.type==="inbound-rtp"&&x.kind==="audio"&&x.packetsReceived>3)))).every(Boolean),"Pakiti za sauti kimya pande zote mbili");
-  const receiver=panels[1].querySelector(".participants div:nth-child(2) video");
+  for(const i of [0,1]){
+  const receiver=panels[1-i].querySelector(".participants div:nth-child(2) video");
   const canvas=document.createElement("canvas"),context=canvas.getContext("2d",{willReadFrequently:true});
   const received=channel=>{
    if(receiver.readyState<2)return false;
    context.drawImage(receiver,0,0,20,20);
    return context.getImageData(10,10,1,1).data[channel]>180;
   };
-  panels[0].querySelector("#camera").click();
+  panels[i].querySelector("#camera").click();
   await until(()=>received(0),"Picha ya majaribio ya kamera");
-  panels[0].querySelector("#screen").click();
+  panels[i].querySelector("#screen").click();
   await until(()=>received(2),"Kubadili kwenda picha ya skrini ya majaribio");
-  panels[0].querySelector("#screen").click();
+  panels[i].querySelector("#screen").click();
   await until(()=>received(0),"Kurudi kwenye picha ya kamera");
+  }
   status.textContent="Jaribio la ndani limefaulu. Jaribu pia kwenye vifaa viwili.";
  }catch(e){status.textContent="Jaribio halijakamilika · "+e.message}
  finally{
-  stops.forEach(stop=>stop?.());intervals.forEach(clearInterval);await ctx.close();run.disabled=false;
+  stops.forEach(stop=>stop?.());panels.forEach(p=>p.remove());intervals.forEach(clearInterval);await ctx.close();run.disabled=false;
  }
 };
