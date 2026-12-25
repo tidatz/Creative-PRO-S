@@ -1,0 +1,31 @@
+name: Android WebView build
+on:
+  workflow_dispatch:
+  push:
+    branches: ['feature/community-rc2-20261224']
+    paths: ['android/**', '.github/workflows/android-web-shell.yml']
+permissions:
+  contents: read
+jobs:
+  compile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Compile and validate unsigned Android package
+        run: |
+          export TOOLS="$ANDROID_HOME/build-tools/35.0.0"
+          export ANDROID_JAR="$ANDROID_HOME/platforms/android-35/android.jar"
+          if [ ! -f "$ANDROID_JAR" ] || [ ! -x "$TOOLS/aapt2" ]; then
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-35' 'build-tools;35.0.0'
+          fi
+          bash android/build.sh --unsigned
+          "$TOOLS/aapt2" dump badging out/DigitalElites-unsigned.apk | grep -F "name='tz.digitalelites.community' versionCode='16'"
+          "$TOOLS/zipalign" -c 4 out/DigitalElites-unsigned.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DigitalElites-16-unsigned
+          path: out/DigitalElites-unsigned.apk
+          retention-days: 7
