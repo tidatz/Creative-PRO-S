@@ -1,41 +1,93 @@
+// Android 18+ requests a new, user-approved MediaProjection per share.
+// Only the native main frame can supply frames. Never save captured images.
+function shareAndroid(){
+ const id=crypto.randomUUID(),canvas=document.createElement("canvas"),ctx=canvas.getContext("2d");
+ let stopped=false,pending=false,active=false,stream,timer;
+ return new Promise((resolve,reject)=>{
+  function end(){
+   if(stopped)return;
+   stopped=true;clearTimeout(timer);window.removeEventListener("de-projection",frame);
+   location.assign("tz.digitalelites.community://share/stop/"+id);
+   if(active){
+    const tr=stream.getVideoTracks()[0];tr.stop();tr.dispatchEvent(new Event("ended"));
+   }else reject(Error("screen_cancelled"));
+   canvas.width=1;
+  }
+  function frame({detail}){
+   if(detail?.id!==id||stopped)return;
+   if(!detail.jpeg)return end();
+   if(pending)return;
+   pending=true;
+   const img=new Image();
+   img.onload=()=>{
+    pending=false;if(stopped)return;
+    if(!active){canvas.width=img.width;canvas.height=img.height}
+    ctx.drawImage(img,0,0);
+    clearTimeout(timer);timer=setTimeout(end,12500);
+    if(!active){
+     try{stream=canvas.captureStream(6)}catch{return end()}
+     active=true;stream.release=end;resolve(stream);
+    }
+   };
+   img.onerror=end;img.src="data:image/jpeg;base64,"+detail.jpeg;
+  }
+  window.addEventListener("de-projection",frame);
+  timer=setTimeout(end,60000);
+  location.assign("tz.digitalelites.community://share/start/"+id);
+ });
+}
 // One active room per community. Each participant has one audio and one video transceiver.
 export async function joinRoom(panel,api,t,notice,video,alive,onEnd,media=navigator.mediaDevices,observe=()=>{},relay=async()=>[]){
+ const android=media===navigator.mediaDevices&&location.origin==="https://digital-elites.vercel.app"&&Number(navigator.userAgent.match(/DigitalElitesAndroid\/(\d+)/)?.[1])>=18;
  const peer=crypto.randomUUID(),links=new Map();
  let stream,display,cam,closed=false,busy=false,loop,joined=false,errors=0;
- const stop=s=>s?.getTracks().forEach(x=>x.stop());
+ const stop=s=>{if(!s)return;for(const x of s.getTracks()){x.onended=null;x.stop()}s.release?.()};
  const track=()=>display?.getVideoTracks()[0]||cam||null;
  function leave(){
   if(closed)return;
   closed=true;clearInterval(loop);stop(stream);stop(display);cam?.stop();
   for(const {pc} of links.values())pc.close();
   if(joined)api("leave",{peer}).catch(()=>{});
-  panel.replaceChildren();panel.hidden=true;onEnd();
+  panel.classList.remove("sharing");panel.replaceChildren();panel.hidden=true;onEnd();
  }
  function warn(e){
+  if(e.message==="screen_cancelled"||e.name==="AbortError")return notice(t("Screen sharing cancelled or unavailable.","Ushiriki wa skrini umesitishwa au haupatikani."));
   notice(e.message?.includes("room_full")?t("Call full (6)","Simu imejaa (6)"):t("Call unavailable. Check network and permissions.","Simu haipatikani. Kagua mtandao na ruhusa."));
  }
  try{
-  stream=await media.getUserMedia({audio:true,video:video?{width:{ideal:640},height:{ideal:360}}:false});
+  const audioOptions={echoCancellation:true,noiseSuppression:true,autoGainControl:true};
+  try{stream=await media.getUserMedia({audio:audioOptions,video:video?{width:{ideal:640},height:{ideal:360}}:false})}
+  catch(error){
+   if(!video||!alive())throw error;
+   stream=await media.getUserMedia({audio:audioOptions});
+   notice(t("Camera unavailable. Joined with audio.","Kamera haipatikani. Umejiunga kwa sauti."));
+  }
   if(!alive()){stop(stream);return}
   cam=stream.getVideoTracks()[0];
   const servers=await relay();
   if(!alive()){stop(stream);return}
-  await api("join",{peer,video});joined=true;
+  await api("join",{peer,video:!!cam});joined=true;
   if(!alive()){leave();return}
   panel.hidden=false;
   panel.innerHTML='<div class="line"><strong id="roomSize"></strong><button id="hang">'+t("Leave","Ondoka")+'</button></div><div class="participants"><div><video autoplay muted playsinline></video><small>'+t("You","Wewe")+'</small></div></div><div class="callTools"><button id="mute"></button><button id="camera"></button><button id="screen"></button></div>';
   const q=s=>panel.querySelector(s),audio=stream.getAudioTracks()[0],local=q("video");
   const labels=()=>{
+   q("#mute").setAttribute("aria-pressed",String(!audio.enabled));
    q("#mute").textContent=audio.enabled?t("Mute","Nyamazisha"):t("Unmute","Washa sauti");
    q("#camera").textContent=cam?t("Camera off","Zima kamera"):t("Camera on","Washa kamera");
-   q("#screen").hidden=!media.getDisplayMedia;
+   q("#screen").hidden=!android&&!media.getDisplayMedia;
+   q("#camera").disabled=!!display;
+   if(cam)cam.enabled=!display;
+   panel.classList.toggle("sharing",!!display);
    q("#screen").textContent=display?t("Stop sharing","Acha kushiriki"):t("Share screen","Shiriki skrini");
-   local.hidden=!track();local.srcObject=track()?new MediaStream([track()]):null;
+   local.hidden=!track()||!!display;
+   local.srcObject=local.hidden?null:new MediaStream([track()]);
+   local.nextElementSibling.textContent=display?t("Sharing your screen","Unashiriki skrini"):t("You","Wewe");
   };
   async function change(){
    if(closed)return;
    labels();
-   await Promise.all([...links.values()].map(x=>x.sender.replaceTrack(track())));
+   await Promise.all([...links.values()].map(x=>x.sender?.replaceTrack(track())));
   }
   labels();q("#hang").onclick=leave;
   q("#mute").onclick=()=>{audio.enabled=!audio.enabled;labels()};
@@ -52,7 +104,7 @@ export async function joinRoom(panel,api,t,notice,video,alive,onEnd,media=naviga
    try{
     if(display){stop(display);display=null}
     else{
-     const s=await media.getDisplayMedia({video:true,audio:false});
+     const s=android?await shareAndroid():await media.getDisplayMedia({video:true,audio:false});
      if(closed)return stop(s);
      display=s;s.getVideoTracks()[0].onended=()=>{if(display===s){display=null;change().catch(warn)}};
     }
@@ -62,18 +114,21 @@ export async function joinRoom(panel,api,t,notice,video,alive,onEnd,media=naviga
   async function publish(pc,id,desc){
    await pc.setLocalDescription(desc);
    if(pc.iceGatheringState!=="complete")await new Promise(resolve=>{
-    const timeout=setTimeout(resolve,5000);
+    const timeout=setTimeout(resolve,8000);
     pc.onicegatheringstatechange=()=>{if(pc.iceGatheringState==="complete"){clearTimeout(timeout);resolve()}};
    });
    if(!closed&&links.has(id)&&!pc.localDescription.sdp.includes("a=candidate:")){
     links.get(id).card.querySelector("small").textContent=t("No media route. Check network and rejoin.","Mtandao haujaunganisha simu. Jaribu kujiunga tena.");
    }
-   if(!closed&&links.has(id))await api("signal",{peer,to:id,payload:pc.localDescription.toJSON()});
+   for(let attempt=0;!closed&&links.has(id);attempt++){
+    try{await api("signal",{peer,to:id,payload:pc.localDescription.toJSON()});break}
+    catch(err){if(attempt>=2)throw err;await new Promise(r=>setTimeout(r,600*(attempt+1)))}
+   }
   }
   async function connect(p,signal){
    let link=links.get(p.id);
    if(!link){
-    const pc=new RTCPeerConnection({iceServers:[{urls:"stun:stun.l.google.com:19302"},...servers]});
+    const pc=new RTCPeerConnection({iceServers:[{urls:["stun:stun.l.google.com:19302","stun:stun.cloudflare.com:3478"]},...servers]});
     observe(pc);
     const card=document.createElement("div"),remote=document.createElement("video"),label=document.createElement("small");
     card.append(remote,label);q(".participants").append(card);label.textContent=p.name+" …";
@@ -91,16 +146,28 @@ export async function joinRoom(panel,api,t,notice,video,alive,onEnd,media=naviga
      e.track.onunmute=resume;resume();
     };
     pc.onconnectionstatechange=()=>{label.textContent=p.name+" · "+({connected:t("Live","Moja kwa moja"),failed:t("Reconnect by rejoining","Ondoka ujiunge tena"),disconnected:t("Disconnected","Imekatika")}[pc.connectionState]||"…")};
-    pc.addTrack(audio,stream);
-    const sender=pc.addTransceiver(track()||"video",{direction:"sendrecv"}).sender;
-    link={pc,sender,card};links.set(p.id,link);
-    if(peer<p.id)await publish(pc,p.id,await pc.createOffer());
+    link={pc,card,remote};links.set(p.id,link);
+    if(peer<p.id){
+     pc.addTrack(audio,stream);
+     link.sender=pc.addTransceiver(track()||"video",{direction:"sendrecv"}).sender;
+     await publish(pc,p.id,await pc.createOffer());
+    }
    }
+   link.remote.classList.toggle("audioOnly",p.video===false);
    const {pc}=link;
    if(signal&&!pc.remoteDescription&&signal.type===(peer<p.id?"answer":"offer")){
     await pc.setRemoteDescription(signal);
     if(!signal.sdp.includes("a=candidate:"))link.card.querySelector("small").textContent=t("No media route. Rejoin.","Muunganisho umeshindikana. Jiunge tena.");
-    if(signal.type==="offer")await publish(pc,p.id,await pc.createAnswer());
+    if(signal.type==="offer"){
+     // Reuse the offered m-lines. Pre-creating a second transceiver can make the answer receive-only.
+     for(const tr of pc.getTransceivers()){
+      const isAudio=tr.receiver.track.kind==="audio";
+      tr.direction="sendrecv";
+      if(!isAudio)link.sender=tr.sender;
+      await tr.sender.replaceTrack(isAudio?audio:track());
+     }
+     await publish(pc,p.id,await pc.createAnswer());
+    }
    }
   }
   async function pulse(){
@@ -115,7 +182,7 @@ export async function joinRoom(panel,api,t,notice,video,alive,onEnd,media=naviga
     errors=0;
    }catch(e){if(!closed&&(/inactive|call_ended/.test(e.message)||++errors>=3)){leave();warn(e)}}finally{busy=false}
   }
-  loop=setInterval(pulse,2500);pulse();
+  loop=setInterval(pulse,2000);pulse();
   return leave;
  }catch(e){leave();warn(e)}
 }
