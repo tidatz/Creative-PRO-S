@@ -1,16 +1,22 @@
 # Digital Elites by Creative PRO’S
 
-Web 5.0-rc1 · https://digital-elites.vercel.app/ · Android 5.0-rc1 ni source pekee. Uanachama ni TSh 2,000 kwa mwezi wa kalenda. Kila malipo huanzishwa na mwanachama. Hakuna makato ya moja kwa moja.
+Web 5.0-rc4 · https://digital-elites.vercel.app/ · Android Digital Elites Live 5.0-rc5 (17). Uanachama ni TSh 2,000 kwa mwezi wa kalenda. Kila malipo huanzishwa na mwanachama. Hakuna makato ya moja kwa moja.
 
 ## Kuanza kwenye Android
 
-APK ya awali ni DigitalElites-3.8.2.apk. Toleo jipya la Android linahitaji kusainiwa kwa cheti cha awali. Toleo hili linaweza kusasisha Digital Elites 3.0. Creative PRO’S 2.0 ina kitambulisho kingine. Ingia kwa akaunti yako iliyothibitishwa. Wasifu una njia ya kubadili jina na kutoka. Taarifa za malipo na ratiba zinapatikana kwa kugusa kengele ukiwa ndani ya app.
+Digital Elites Live (tz.digitalelites.live) inasakinishwa kando ya Digital Elites ya zamani (tz.digitalelites.community). Ingia kwa akaunti yako. Usifute app ya zamani kabla ya kuhakiki akaunti kwenye app mpya. Ikiwa Android inakuuliza uchague app ya kufungua kiungo cha Google, chagua Digital Elites Live.
+
+Toleo 17 hufungua https://digital-elites.vercel.app/ ndani ya WebView na linahitaji intaneti. Gusa alama ya refresh juu ili kukagua release.json na kupakia toleo jipya la web. Maliza kupiga simu, kurekodi au kupakia faili kwanza. Ukighairi sasisho, rasimu inabaki. Mabadiliko ya ruhusa za Android, WebView, au msimbo wa Java yatahitaji APK nyingine.
+
+Saini ya toleo 17 (cheti SHA-256) ni 4C:F0:D1:1E:69:1B:5E:AD:FD:BC:FD:E5:52:83:F0:7A:09:AB:28:7A:C1:30:6B:C5:BC:D0:8C:77:1B:50:92:3D. Sasisho lijalo la Android linahitaji kitambulisho hiki cha Live, versionCode kubwa kuliko 17 na ufunguo uleule wa Live. Faili la ufunguo na nenosiri hayahifadhiwi katika GitHub. GitHub Actions hujenga APK isiyo na saini kwa ukaguzi pekee.
+
+Jaribu kwenye simu mbili za majaribio. Sakinisha Digital Elites Live kando ya app ya awali, ingia, thibitisha kufuli, kamera na ruhusa ya sauti, kisha chapisha build nyingine kwenye mazingira ya majaribio yanayolingana na anwani ya build ya majaribio. Gusa refresh ukiwa kwenye chat, hakikisha chat inafunguka tena na toleo jipya linaonekana. Zima intaneti, jaribu tena na hakikisha toleo lililofunguliwa halifungwi. Washa intaneti ili kujaribu tena.
 
 ## Muundo wa mradi
 
 - client.js ina skrini, usajili, vipindi, ujumbe, uanachama na dashibodi za usimamizi.
 - public ina nembo, picha, fonti ya ikoni, HTML na CSS. app.js hujengwa na esbuild.
-- android ina AndroidManifest.xml, MainActivity.java, nembo na build.sh. WebView inapakia faili za ndani na kuwasiliana na Supabase na Vercel kwa HTTPS.
+- android ina AndroidManifest.xml, MainActivity.java, nembo na build.sh. WebView inapakia tovuti ya Digital Elites na kuwasiliana na Supabase na Vercel kwa HTTPS.
 - schema.sql inaunda hifadhidata ya Supabase, sera za RLS, Supabase Realtime na kazi za cp_app, cp_active na cp_gateway.
 - api/payment.js ni huduma ya Vercel ya kuanzisha na kuhakiki malipo pamoja na kupokea webhook ya Snippe.
 - test.mjs na payment.test.cjs hujaribu hifadhidata ya ndani na majibu ya Snippe ya mfano. Hazitumi pesa.
@@ -32,7 +38,7 @@ TIDA TZ tayari ina schema ya mfumo huu. Usiendeshe schema.sql tena kwenye mradi 
 5. Kwenye Vercel weka SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY na CP_SITE katika mazingira ya build na server. CP_SITE ni anwani ya HTTPS bila alama / mwishoni. Weka CP_GATEWAY_TOKEN, SNIPPE_API_KEY na SNIPPE_WEBHOOK_SECRET kama Sensitive katika Production pekee. Faili env.example ina majina tu. Usiweke service_role kwenye frontend. Chapisha upya baada ya kubadilisha environment variables.
 6. Weka URL ya webhook kuwa CP_SITE ikifuatiwa na /api/payment?hook=1. Huduma hutumia raw body, saini na timestamp, halafu huhakiki kiasi, sarafu, aina ya muamala na reference kwa Snippe. GET /api/payment huonyesha ready ikiwa mipangilio ipo. Hali hii haithibitishi kuwa funguo zinakubaliwa na Snippe. Ikiwa hali ni closed usikusanye malipo.
 7. Tumia npm run build baada ya kupakia environment variables kwenye shell. Kwa ukaguzi wa kiolesura pekee unaweza kutumia npx serve public. API ya malipo inahitaji Vercel. Kwenye huduma ya Android badilisha host inayoruhusiwa ndani ya android/MainActivity.java ukihama domain. Ukibadili origin ya WebView ibadilishe pia kwenye CORS ya api/payment.js.
-8. Kwa Android tumia Linux, JDK 17, zip, Android Build Tools 35 na android.jar API 35. Weka TOOLS kuwa njia kamili ya folda ya build tools, ANDROID_JAR kuwa njia ya android.jar, STORE kuwa njia ya keystore ya mmiliki na PASSFILE kuwa njia ya faili binafsi la nenosiri la keystore. Endesha bash android/build.sh baada ya npm run build. Matokeo yako ni out/DigitalElites.apk. Android inahitaji cheti kilekile kwa sasisho la app. Tunza nakala ya keystore na nenosiri lake nje ya GitHub.
+8. Kwa Android tumia Linux, JDK 17, zip, Android Build Tools 35 na android.jar API 35. Weka TOOLS kuwa njia kamili ya folda ya build tools, ANDROID_JAR kuwa njia ya android.jar, STORE kuwa njia ya keystore ya mmiliki na PASSFILE kuwa njia ya faili binafsi la nenosiri la keystore. Endesha bash android/build.sh. Kwa ukaguzi bila saini tumia bash android/build.sh --unsigned. DigitalElites-unsigned.apk haiwezi kusakinishwa kabla ya kusainiwa. Hakikisha cheti cha sasisho kinalingana na cheti cha APK ya awali kwa kutumia apksigner verify --print-certs kwenye kila APK. Matokeo yako ni out/DigitalElites.apk. Android inahitaji cheti kilekile kwa sasisho la app. Tunza nakala ya keystore na nenosiri lake nje ya GitHub.
 
 ## Usimamizi na vipindi
 
@@ -75,7 +81,7 @@ Android na web hutumia digital-elites.vercel.app kwa malipo. Ombi linalosubiri l
 
 ## 5.0-rc1 · 24 December 2026
 
-The public Vercel web build includes the 3.8 fixes and selected roadmap features. Android bundles local assets, so existing installations need a separately signed update. Android 11+ uses strong biometrics or the device credential as a local app lock. It does not replace Supabase authentication. Test enrollment, cancellation, backgrounding, relaunch and disabling on physical hardware before release.
+The public Vercel web build includes the 3.8 fixes and selected roadmap features. Digital Elites Live (versionCode 17) loads the production web release and installs separately from the legacy package. Android 11+ uses strong biometrics or the device credential as a local app lock. It does not replace Supabase authentication. Test enrollment, cancellation, backgrounding, relaunch and disabling on physical hardware before release.
 
 - Private video playback speed, opt-in next lesson, PiP where supported, file validation and countdowns. Upload cap remains 50 MiB.
 - Private profile metadata shared with the TIDA Auth identity, lesson progress and recently watched history, Google Calendar event drafts (one hour, editable), monthly confirmed revenue in TZS, filtering within the latest 100 chat messages.

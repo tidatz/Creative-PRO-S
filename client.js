@@ -1,3 +1,5 @@
+import {community,shell} from "./community.js";
+let groupChat;
 import { en, t, change, localize } from "./language.js";
 import { englishTerms } from "./terms.js";
 import { version, terms } from "./terms.js";
@@ -237,7 +239,10 @@ async function google() {
       showDialog(en ? englishTerms : terms);
   } else await oauth();
 }
-const native = location.hostname === "creativepros.invalid";
+const bundled = location.hostname === "creativepros.invalid";
+const hostedAndroid = location.origin === "https://digital-elites.vercel.app" &&
+  /\bDigitalElitesAndroid\/\d+\b/.test(navigator.userAgent);
+const native = bundled || hostedAndroid;
 async function oauth() {
   await ensureClient();
   const pkce = window.DEClient(PUBLIC_URL, PUBLIC_KEY, {
@@ -1567,19 +1572,7 @@ ${active && !order && !me.admin ? '<details class="renew"><summary>' + tr("Add a
 <div><details class="receipts"><summary>Historia ya malipo <span>(${mine.length})</span></summary>${mine.map(list).join("") || "Hujalipa bado."}</details></div></div>`;
     }
     case "chat":
-      return (
-        "<h1>Gumzo la jamii</h1>" +
-        (active
-          ? '<label>'+tr("Search last 100 messages","Tafuta kati ya ujumbe 100 wa karibuni")+'<input id="chatFilter" type="text" maxlength="120"></label><small id="noChat" hidden>'+tr("No results","Hakuna matokeo")+'</small><section id="messages">Inatafuta ujumbe…</section>' +
-            form(
-              "send",
-              '<input name="body" aria-label="Ujumbe" placeholder="Andika ujumbe…" required maxlength=1000>',
-              ic("send") + " Tuma",
-              "row composer",
-            )
-          : "<p>Ukishalipia utaweza kuzungumza na wanachama.</p>" +
-            btn("pay", access))
-      );
+      return active ? shell(tr) : "<p>Ukishalipia utaweza kuzungumza na wanachama.</p>" + btn("pay",access);
     case "security":
       return securityView();
     case "me":
@@ -1655,46 +1648,12 @@ ${active && !order && !me.admin ? '<details class="renew"><summary>' + tr("Add a
   return "";
 }
 function stop() {
+  groupChat?.dispose();groupChat=null;
   epoch++;
   if (stream) db.removeChannel(stream);
   stream = null;
 }
-async function messages() {
-  const node = $("#messages");
-  if (!node) return;
-  const { data, error } = await db
-    .from("cp_messages")
-    .select("*")
-    .order("id", { ascending: false })
-    .limit(100);
-  if (!node.isConnected) return;
-  if (error) {
-    node.textContent = t("Imeshindikana kupata ujumbe.");
-    return;
-  }
-  const bottom = innerHeight + scrollY >= document.body.scrollHeight - 160;
-  node.innerHTML =
-    data
-      .reverse()
-      .map(
-        (m) =>
-          '<div class="bubble ' +
-          (m.sender === user.id ? "mine" : "") +
-          '"><b>' +
-          esc(m.name) +
-          "</b>" +
-          esc(m.body) +
-          "<small>" +
-          dt(m.sent) +
-          "</small>" +
-          (state.me.admin ? btn("moderate:" + m.id, t("Ondoa"), "clear") : "") +
-          "</div>",
-      )
-      .join("") || "<article>Anzisha mazungumzo kwa kuuliza swali.</article>";
-  localize(node);
-  searchMessages();
-  if (bottom && !$("#chatFilter")?.value) scrollTo(0, document.body.scrollHeight);
-}
+async function messages(){await groupChat?.refresh()}
 function search() {
   const q = main.querySelector("input[type=search]").value.trim().toLowerCase(),
     v = main.dataset.filter;
@@ -1892,6 +1851,7 @@ function draw() {
         : auth());
   scrollTo(0, 0);
   if ($("#messages")) {
+    groupChat=community({db,user,admin:state.me.admin,t:tr,esc,notice,fail,showDialog,dt,searchMessages});
     stream = db
       .channel("cp-" + epoch)
       .on(
@@ -1902,6 +1862,35 @@ function draw() {
       .subscribe();
     messages();
   }
+}
+async function checkUpdate() {
+  if (activeTransfer || screen === "editor" || groupChat?.busy())
+    return notice(tr("Finish your current action before updating.", "Maliza unachofanya kabla ya kusasisha."));
+  if (bundled) {
+    if (groupChat) await groupChat.refresh();
+    else await sync();
+    return showDialog('<h2>'+tr("Web version","Toleo la web")+'</h2><p>'+tr("The installed APK updates separately.","APK iliyosakinishwa husasishwa kando.")+'</p><a class="wide soft" href="https://digital-elites.vercel.app/">'+tr("Open latest web app","Fungua toleo jipya la web")+'</a>');
+  }
+  let release;
+  try {
+    const res=await fetch("/release.json",{cache:"no-store",signal:AbortSignal.timeout(9000)});
+    if(!res.ok)throw Error();
+    release=(await res.json()).release;
+    if(!/^[a-f0-9-]{36}$/.test(release))throw Error();
+  }catch{
+    return notice(tr("Update check failed. Check your connection.","Imeshindikana kukagua toleo. Kagua mtandao."));
+  }
+  if(!user || groupChat?.busy())return;
+  if(release===DE_BUILD){
+    if(groupChat)await groupChat.refresh();
+    else await sync();
+    return notice(tr("App is up to date.","Tayari una toleo la sasa."));
+  }
+  if(groupChat?.hasDraft() && !confirm(tr("Updating will discard your draft. Continue?","Ujumbe ambao hujatuma utafutwa ukisasisha. Uendelee?")))return;
+  if(detachPlayer){detachPlayer();detachPlayer=null;await queue}
+  const tab=tabs.some(([key])=>key===screen)?screen:"home";
+  sessionStorage.setItem("de:update",JSON.stringify({tab,release,id:user.id}));
+  location.replace("/?build="+release);
 }
 async function sync(op = "read", data = {}, dest = screen) {
   if (detachPlayer) {
@@ -1940,7 +1929,11 @@ async function init() {
   if (screen === "password" && user) return render();
   if (user) {
     try {
-      await sync("read", {}, "home");
+      const update=JSON.parse(sessionStorage.getItem("de:update")||"null");
+      sessionStorage.removeItem("de:update");
+      const resume=update?.id===user.id && tabs.some(([key])=>key===update.tab);
+      await sync("read", {}, resume?update.tab:"home");
+      if(resume)notice(update.release===DE_BUILD?tr("Update installed.","App imesasishwa."):tr("Refresh again to check the version.","Gusa tena kusasisha toleo."));
       const ok =
         user.user_metadata?.de_terms === version ||
         (user.app_metadata?.provider === "google" &&
@@ -2218,7 +2211,7 @@ async function act(k, d, el) {
     await checkService();
     return;
   }
-  if (k === "refresh") return sync();
+  if (k === "refresh") return checkUpdate();
   if (k === "join") return sync(k, d, "home");
   if (!state?.me) return;
   if (k === "charge" || k === "check") {
