@@ -1,4 +1,4 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="tz.digitalelites.community" android:versionName="5.0-rc2" android:versionCode="15">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="tz.digitalelites.community" android:versionName="5.0-rc4" android:versionCode="16">
 <uses-permission android:name="android.permission.INTERNET"/>
 <uses-permission android:name="android.permission.USE_BIOMETRIC"/>
 <uses-permission android:name="android.permission.RECORD_AUDIO"/>
