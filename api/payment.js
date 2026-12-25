@@ -37,7 +37,7 @@ async function verify(reference, who) {
   if (data.status === "pending") return p.status;
   if (
     data.status !== "completed" ||
-    data.amount?.value !== 2000 ||
+    data.amount?.value !== p.amount ||
     data.amount?.currency !== "TZS" ||
     data.payment_type !== "mobile"
   )
@@ -114,7 +114,7 @@ module.exports = async function handler(req, res) {
     });
     if (allowed !== true) return send(403, "login");
     const who = user.id;
-    const { phone, first, last, ref } = req.body;
+    const { phone, first, last, ref, expected_amount } = req.body;
     if (ref) return send(200, await verify(ref, who));
     if (
       !/^255[67]\d{8}$/.test(phone) ||
@@ -123,8 +123,9 @@ module.exports = async function handler(req, res) {
       )
     )
       return send(400, "details");
-    const p = await gateway("reserve", { who });
+    const p = await gateway("reserve", { who, result: String(expected_amount ?? 2000) });
     if (p.ref) return send(200, await verify(p.ref, who));
+    if (p.amount !== (expected_amount ?? 2000)) return send(409, "price_changed");
     let created;
     try {
       created = await call(payment, {
@@ -132,7 +133,7 @@ module.exports = async function handler(req, res) {
         headers: { ...headers(), "Idempotency-Key": p.request_id },
         body: JSON.stringify({
           payment_type: "mobile",
-          details: { amount: 2000, currency: "TZS" },
+          details: { amount: p.amount, currency: "TZS" },
           phone_number: phone,
           customer: { firstname: first, lastname: last, email: user.email },
           metadata: { order_id: p.request_id },
