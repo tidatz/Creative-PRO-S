@@ -64,7 +64,16 @@ export async function joinRoom(panel,api,t,notice,video,alive,onEnd,media=naviga
   }
   if(!alive()){stop(stream);return}
   cam=stream.getVideoTracks()[0];
-  const servers=await relay();
+  let servers=await relay();
+  let renewAt=Date.now()+(servers.length?3000000:60000);
+  let renewal;
+  async function refreshServers(){
+   if(Date.now()<renewAt)return;
+   if(!renewal)renewal=relay().then(next=>{
+    servers=next;renewAt=Date.now()+(next.length?3000000:60000);
+   }).finally(()=>{renewal=null});
+   await renewal;
+  }
   if(!alive()){stop(stream);return}
   await api("join",{peer,video:!!cam});joined=true;
   if(!alive()){leave();return}
@@ -125,9 +134,26 @@ export async function joinRoom(panel,api,t,notice,video,alive,onEnd,media=naviga
     catch(err){if(attempt>=2)throw err;await new Promise(r=>setTimeout(r,600*(attempt+1)))}
    }
   }
+  async function showRoute(link){
+   const {pc,label,name}=link;
+   if(pc.connectionState!=="connected"||link.reading||closed)return;
+   link.reading=true;
+   try{
+    const stats=await pc.getStats();
+    const transport=[...stats.values()].find(x=>x.type==="transport"&&x.selectedCandidatePairId);
+    const pair=transport?stats.get(transport.selectedCandidatePairId):[...stats.values()].find(x=>x.type==="candidate-pair"&&x.nominated&&x.state==="succeeded");
+    if(!pair||closed||pc.connectionState!=="connected")return;
+    const l=stats.get(pair.localCandidateId),r=stats.get(pair.remoteCandidateId);
+    const relayed=l?.candidateType==="relay"||r?.candidateType==="relay";
+    if(!relayed&&(!l?.candidateType||!r?.candidateType))return;
+    const path=relayed?"TURN":t("Direct","Moja kwa moja");
+    label.textContent=name+" · "+t("Live","Hewani")+" · "+path;
+   }catch{}finally{link.reading=false}
+  }
   async function connect(p,signal){
    let link=links.get(p.id);
    if(!link){
+    await refreshServers();if(closed)return;
     const pc=new RTCPeerConnection({iceServers:[{urls:["stun:stun.l.google.com:19302","stun:stun.cloudflare.com:3478"]},...servers]});
     observe(pc);
     const card=document.createElement("div"),remote=document.createElement("video"),label=document.createElement("small");
@@ -145,14 +171,15 @@ export async function joinRoom(panel,api,t,notice,video,alive,onEnd,media=naviga
      });
      e.track.onunmute=resume;resume();
     };
-    pc.onconnectionstatechange=()=>{label.textContent=p.name+" · "+({connected:t("Live","Moja kwa moja"),failed:t("Reconnect by rejoining","Ondoka ujiunge tena"),disconnected:t("Disconnected","Imekatika")}[pc.connectionState]||"…")};
-    link={pc,card,remote};links.set(p.id,link);
+    pc.onconnectionstatechange=()=>{label.textContent=p.name+" · "+({connected:t("Live","Moja kwa moja"),failed:(servers.length?t("Reconnect by rejoining","Ondoka ujiunge tena"):t("No connection. TURN unavailable.","Imeshindikana. TURN haipatikani.")),disconnected:t("Disconnected","Imekatika")}[pc.connectionState]||"…")};
+    link={pc,card,remote,label,name:p.name};links.set(p.id,link);
     if(peer<p.id){
      pc.addTrack(audio,stream);
      link.sender=pc.addTransceiver(track()||"video",{direction:"sendrecv"}).sender;
      await publish(pc,p.id,await pc.createOffer());
     }
    }
+   if(!link.checkAt||Date.now()>=link.checkAt){link.checkAt=Date.now()+5000;showRoute(link)}
    link.remote.classList.toggle("audioOnly",p.video===false);
    const {pc}=link;
    if(signal&&!pc.remoteDescription&&signal.type===(peer<p.id?"answer":"offer")){
