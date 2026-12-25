@@ -14,7 +14,11 @@ run.onclick=async()=>{
  const media={
   getUserMedia:async options=>{
    const stream=new MediaStream();
-   if(options.audio)stream.addTrack(ctx.createMediaStreamDestination().stream.getAudioTracks()[0]);
+   if(options.audio){
+    const sink=ctx.createMediaStreamDestination(),silence=ctx.createConstantSource();
+    silence.offset.value=0;silence.connect(sink);silence.start();
+    stream.addTrack(sink.stream.getAudioTracks()[0]);
+   }
    if(options.video)stream.addTrack(frame("red",320).getVideoTracks()[0]);
    return stream;
   },
@@ -59,7 +63,9 @@ run.onclick=async()=>{
   await until(()=>received(0),"Kurudi kwenye picha ya kamera");
   }
   status.textContent="Jaribio la ndani limefaulu. Jaribu pia kwenye vifaa viwili.";
- }catch(e){status.textContent="Jaribio halijakamilika · "+e.message}
+ }catch(e){
+  for(const pc of pcs)console.info(JSON.stringify([pc.connectionState,...[...(await pc.getStats()).values()].filter(x=>["inbound-rtp","outbound-rtp"].includes(x.type)).map(x=>[x.kind,x.type,x.packetsSent,x.packetsReceived])]));
+  status.textContent="Jaribio halijakamilika · "+e.message}
  finally{
   stops.forEach(stop=>stop?.());panels.forEach(p=>p.remove());intervals.forEach(clearInterval);await ctx.close();run.disabled=false;
  }
