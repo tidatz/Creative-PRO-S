@@ -33,9 +33,12 @@ with sync_playwright() as p:
   def click(k):t.locator('[data-action="'+k+'"]').first.click()
   def submit():t.locator('form button:not([type])').first.click()
   def login():
-   click("login");t.fill('[name=email]',u['email']);t.fill('[name=password]','testpass')
+   t.wait_for_function("!document.querySelector('[aria-busy=true]') && document.querySelector('[name=password]')")
+   t.fill('[name=email]',u['email']);t.fill('[name=password]','testpass')
    t.uncheck('[name=remember]');submit()
-  click('login');click('privacy');click('close');click('emailCheck')
+  assert not t.locator('.welcome').count()
+  click("login")
+  click('privacy');click('close');click('emailCheck')
   t.fill('[name=email]',u['email']);submit();t.locator('aside').wait_for()
   click('login');click("forgot");t.fill('[name=email]',u['email']);submit()
   t.locator('[name=password]').wait_for()
@@ -50,7 +53,7 @@ with sync_playwright() as p:
   t.locator('[data-action=disable2]').wait_for()
   click('language')
   if w==390:t.screenshot(path="securitysw38.png")
-  click('me');click('logout');login()
+  click('me');click('logout');click('login');login()
   t.locator('[name=code]').wait_for();assert not t.locator('nav').count()
   t.fill('[name=code]','123456');submit();t.locator('nav').wait_for()
   assert not errors,errors

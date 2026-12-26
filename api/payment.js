@@ -9,8 +9,8 @@ async function call(url, options) {
   if (!r.ok) throw Object.assign(Error("request failed"), { status: r.status });
   return r.json();
 }
-function gateway(action, args) {
-  return call(env.SUPABASE_URL + "/rest/v1/rpc/cp_gateway", {
+function dispatch(course,action,args) {
+  return call(env.SUPABASE_URL + "/rest/v1/rpc/" + (course?"de_course_gateway":"cp_gateway"), {
     method: "POST",
     headers: {
       apikey: env.SUPABASE_PUBLISHABLE_KEY,
@@ -24,20 +24,28 @@ const headers = () => ({
   Authorization: "Bearer " + env.SNIPPE_API_KEY,
   "Content-Type": "application/json",
 });
-async function verify(reference, who) {
-  if (!/^[a-zA-Z0-9_-]{5,100}$/.test(reference || "")) throw Error();
+function validRef(ref) {
+  return typeof ref === "string" && /^[a-zA-Z0-9_-]{5,100}$/.test(ref);
+}
+async function verifyPayment(course,reference,who) {
+  const gateway=dispatch.bind(null,course);
+  if (!validRef(reference)) throw Error();
   const p = await gateway("lookup", { reference, who });
+  if (p.ref !== reference || !p.request_id || (who && p.member !== who)) throw Error();
+  if(course && (!Number.isSafeInteger(p.amount)||p.amount<=0||!p.product))throw Error();
   if (p.status !== "Inasubiri") return p.status;
   const { data } = await call(payment + "/" + reference, {
     headers: headers(),
   });
-  if (data.reference !== reference) throw Error();
+  if (course && data.metadata?.order_id !== p.request_id) throw Error();
+  if (data.reference !== reference ||
+      (data.metadata?.order_id != null && data.metadata.order_id !== p.request_id)) throw Error();
   if (["expired", "failed"].includes(data.status))
     return (await gateway("settle", { reference, result: data.status })).status;
   if (data.status === "pending") return p.status;
   if (
     data.status !== "completed" ||
-    data.amount?.value !== 2000 ||
+    data.amount?.value !== (course?p.amount:2000) ||
     data.amount?.currency !== "TZS" ||
     data.payment_type !== "mobile"
   )
@@ -49,6 +57,9 @@ module.exports = async function handler(req, res) {
   res.setHeader("Access-Control-Allow-Origin", "https://creativepros.invalid");
   res.setHeader("Access-Control-Allow-Headers", "authorization,content-type");
   res.setHeader("Access-Control-Allow-Methods", "POST,GET,OPTIONS");
+  const course=req.query?.course==="1";
+  const gateway=dispatch.bind(null,course);
+  const verify=verifyPayment.bind(null,course);
   const send = (n, status) => res.status(n).json({ status });
   if (req.method === "OPTIONS") return res.status(204).end();
   if (
@@ -89,13 +100,12 @@ module.exports = async function handler(req, res) {
       if (!timingSafeEqual(expected, Buffer.from(sig, "hex")))
         return send(401, "invalid");
       const event = JSON.parse(raw);
-      if (
-        !["payment.completed", "payment.failed", "payment.expired"].includes(
-          event.type,
-        )
-      )
+      const type=event.type ?? event.event;
+      if (!["payment.completed", "payment.failed", "payment.expired"].includes(type))
         return send(200, "ignored");
-      return send(200, await verify(event.data.reference, null));
+      const ref=event.type ? event.data?.reference : event.reference;
+      if (!validRef(ref)) return send(400,"invalid");
+      return send(200, await verify(ref, null));
     }
     const authorization = req.headers.authorization;
     if (!authorization?.startsWith("Bearer ")) return send(401, "login");
@@ -114,16 +124,23 @@ module.exports = async function handler(req, res) {
     });
     if (allowed !== true) return send(403, "login");
     const who = user.id;
+    if (!req.body || typeof req.body !== "object" || Array.isArray(req.body)) return send(400,"details");
     const { phone, first, last, ref } = req.body;
+    if (ref != null && !validRef(ref)) return send(400,"details");
     if (ref) return send(200, await verify(ref, who));
     if (
-      !/^255[67]\d{8}$/.test(phone) ||
+      typeof phone !== "string" || !/^255[67]\d{8}$/.test(phone) ||
       ![first, last].every(
         (x) => typeof x === "string" && x.trim() && x.length < 60,
       )
     )
       return send(400, "details");
-    const p = await gateway("reserve", { who });
+    const {pid,quote}=req.body;
+    if(course && (!Number.isSafeInteger(pid)||pid<=0||!Number.isSafeInteger(quote)||quote<1))return send(400,"details");
+    const p = await gateway("reserve", course?{who,pid,quote}:{who});
+    if(course && (p.member!==who||p.product!==pid||!p.request_id))throw Error();
+    if(course && p.status==="Imethibitishwa")return send(200,p.status);
+    if(course && (p.status!=="Inasubiri"||p.amount!==quote))throw Error();
     if (p.ref) return send(200, await verify(p.ref, who));
     let created;
     try {
@@ -132,14 +149,14 @@ module.exports = async function handler(req, res) {
         headers: { ...headers(), "Idempotency-Key": p.request_id },
         body: JSON.stringify({
           payment_type: "mobile",
-          details: { amount: 2000, currency: "TZS" },
+          details: { amount: course?p.amount:2000, currency: "TZS" },
           phone_number: phone,
           customer: { firstname: first, lastname: last, email: user.email },
           metadata: { order_id: p.request_id },
           webhook_url:
             (env.CP_SITE === "https://creative-pros-tz.vercel.app"
               ? "https://digital-elites.vercel.app"
-              : env.CP_SITE) + "/api/payment?hook=1",
+              : env.CP_SITE) + "/api/payment?hook=1" + (course?"&course=1":""),
         }),
       });
     } catch (e) {
@@ -148,7 +165,8 @@ module.exports = async function handler(req, res) {
       throw e;
     }
     const reference = created.data?.reference;
-    if (!reference) throw Error();
+    if (!validRef(reference) ||
+        (created.data.metadata?.order_id != null && created.data.metadata.order_id !== p.request_id)) throw Error();
     await gateway("bind", { who, request: p.request_id, reference });
     return send(200, "Inasubiri");
   } catch {

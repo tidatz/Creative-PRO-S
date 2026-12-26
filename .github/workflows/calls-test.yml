@@ -2,7 +2,7 @@ name: Verify WebRTC audio and video
 on:
   workflow_dispatch:
   push:
-    branches: ['feature/community-rc2-20261224']
+    branches: ['feature/community-rc2-20261224', 'qa/de-rc8-20261226']
     paths: ['room.js', 'call-check.js', '.github/workflows/calls-test.yml']
 permissions:
   contents: read

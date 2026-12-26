@@ -48,6 +48,7 @@ export function welcome(root, brand) {
  <div class="identity">${brand.replace("<button", "<div").replace("</button>", "</div>").replace('data-action="start"', "")}</div>
  <div class="swipe"><div class="art"><div class="portraits">${[3184291, 3184298, 5905709].map((n, i) => `<img draggable="false" alt="" fetchpriority="${i ? "low" : "high"}" src="p${n}.webp">`).join("")}</div></div>
  <div class="caption">${slides.map(([a, b, c], i) => `<div class="scene" aria-hidden="${i !== 0}"><h1>${a}<br><em>${b}</em></h1><p>${c}</p></div>`).join("")}</div></div>
+ <a href="/download/DigitalElites.apk" download class="clear">${en ? "Download Android APK" : "Pakua APK ya Android"}</a>
  <div class="steps">${slides.map((s, i) => `<button class="clear step" aria-label="${en ? "Slide" : "Slaidi"} ${i + 1}"><span></span></button>`).join("")}</div>
  <div class="actions"><button class="soft" data-action="login">Ingia</button><button data-action="register">Jisajili <span aria-hidden="true">→</span></button></div></section>`;
   const get = (s) => root.querySelector(s),

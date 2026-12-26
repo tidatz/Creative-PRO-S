@@ -88,13 +88,18 @@ with sync_playwright() as p:
             page.route("https://*.supabase.co/**",respond)
             page.route("https://digital-elites.vercel.app/api/payment", lambda r:r.fulfill(json={"status":"ready"},headers={"Access-Control-Allow-Origin":"*"}))
             page.goto("https://creativepros.invalid/index.html")
+            page.click("[data-action=login]")
             def click(action): page.locator('[data-action="'+action+'"]').first.click()
             page.fill("[name=email]",user["email"])
             page.fill("[name=password]","fixture-pass")
             page.locator("form button:not([type])").first.click()
             page.locator("nav").wait_for()
             check_layout(page, (width,admin,"dashboard"))
+            assert page.locator("h1").first.inner_text() in ("Courses","Kozi")
+            assert page.locator(".grid article").count()>0
             if admin:
+                click("admin")
+                page.locator(".stats").wait_for()
                 assert page.locator(".stats article").count()==3
                 assert "8,000" in page.locator("details").filter(has_text="Monthly revenue").text_content()
                 if width in [390,960,1280] and os.environ.get("DE_SCREENSHOTS"):
@@ -105,6 +110,7 @@ with sync_playwright() as p:
             if width in [390,960,1280] and not admin and os.environ.get("DE_SCREENSHOTS"):
                 page.screenshot(path=f"tmp/home-{width}.png",full_page=True)
             click("sessions")
+            click("up")
             page.locator('a[href^="https://calendar.google.com/"]').first.wait_for()
             assert "example.org" not in page.locator('a[href^="https://calendar.google.com/"]').first.get_attribute("href")
             click("replays")

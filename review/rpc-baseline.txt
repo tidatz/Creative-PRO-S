@@ -1,0 +1,261 @@
+-- Read-only DE function snapshot. Excludes grants, owners, data and unrelated apps. Never run directly in production.
+CREATE OR REPLACE FUNCTION public.cp_active()
+ RETURNS boolean
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+ select public.de_access() and (cp_private.is_admin(auth.uid()) or exists(select from cp_private.members m join auth.users u on u.id=m.id where not m.blocked and m.id=auth.uid() and u.deleted_at is null and u.email_confirmed_at is not null and m.expires>now()))
+$function$
+;
+
+CREATE OR REPLACE FUNCTION public.cp_app(op text, data jsonb DEFAULT '{}'::jsonb)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+ SET "TimeZone" TO 'Africa/Dar_es_Salaam'
+AS $function$
+declare uid uuid:=auth.uid(); me cp_private.members; pay cp_private.payments;
+dest text; allowed boolean; victim uuid; rowdata jsonb;
+ sid_value uuid:=(auth.jwt()->>'session_id')::uuid;
+ gate text:=cp_private.session_status();
+begin
+ if gate<>'ok' then raise exception '%',gate;end if;
+ if uid is null or not exists(select 1 from auth.users where id=uid and email_confirmed_at is not null) then raise exception 'confirm_email'; end if;
+ select * into me from cp_private.members where id=uid;
+ if me.blocked then raise exception 'account_blocked'; end if;
+ if op='check_access' and me.id is not null then return 'true';end if;
+ if op='join' then
+ if data->>'terms' is distinct from '2026-12-24' then raise exception 'terms_required'; end if;
+ insert into cp_private.terms_log(member,version) values(uid,'2026-12-24') on conflict do nothing;
+ insert into cp_private.members(id,name) values(uid,trim(data->>'name')) on conflict do nothing;
+ select * into me from cp_private.members where id=uid;
+ end if;
+ if me.id is null then
+ if exists(select from cp_private.role_events where target=uid and action='delete_member') then return '{"join":true,"returning":true}';end if;
+ return '{"join":true}';end if;
+ if op in ('read','security','join') then
+ insert into cp_private.access_log as a(member,sid,device,started)
+ select uid,id,case when user_agent ilike '%Android%' then 'Android' when user_agent ilike '%iPhone%' then 'iPhone' when user_agent ilike '%Windows%' then 'Windows' when user_agent ilike '%Macintosh%' then 'Mac' else 'Browser' end,created_at from auth.sessions where id=sid_value and user_id=uid
+ on conflict(sid) do update set seen=now() where a.seen<now()-interval '2 minutes';
+ end if;
+ if op='disconnect' then
+ update cp_private.access_log set revoked=now() where member=uid and sid=(data->>'sid')::uuid and sid<>sid_value and revoked is null;
+ end if;
+ if op in ('security','disconnect') then
+ return coalesce((select jsonb_agg(z order by z.seen desc) from (
+ select a.sid,a.device,a.started,a.seen,a.sid=sid_value as here,
+ a.revoked is null and exists(select from auth.sessions s where s.id=a.sid and (s.not_after is null or s.not_after>now())) as valid
+ from cp_private.access_log a where a.member=uid order by (a.sid=sid_value) desc,a.seen desc limit 30) z),'[]'::jsonb);
+ end if;
+ me.admin:=cp_private.is_admin(uid);
+ if op='delete_self' then
+ if me.admin then raise exception 'protected_admin';end if;
+ if not exists(select from auth.sessions where id=sid_value and user_id=uid and created_at>=now()-interval '10 minutes') then raise exception 'recent_login';end if;
+ if data->>'confirmation' is distinct from 'DELETE' then raise exception 'confirm_delete';end if;
+ op:='delete_member';
+ data:=jsonb_build_object('target',uid,'confirm',left(uid::text,8),'self',true);
+ elsif op='delete_member' then data:=data-'self';end if;
+ update cp_private.members set admin=me.admin where id=uid and admin is distinct from me.admin;
+ if op in ('block_member','unblock_member','delete_member') then
+ victim:=(data->>'target')::uuid;
+ if (not me.admin or uid=victim) and not (op='delete_member' and uid=victim and coalesce(data->>'self','')='true' and not me.admin) then raise exception 'forbidden'; end if;
+ perform 1 from cp_private.members where id=victim for update;
+ if not found or exists(select from auth.users u join cp_private.owners o on lower(u.email)=o.email where u.id=victim) or exists(select from cp_private.delegates where member=victim) then raise exception 'forbidden'; end if;
+ if op='delete_member' then
+ if data->>'confirm' is distinct from left(victim::text,8) then raise exception 'confirm_delete'; end if;
+ if exists(select from cp_private.payments where member=victim and status='Inasubiri') then raise exception 'pending_payment'; end if;
+ update cp_private.payments set member=null where member=victim;
+ delete from public.cp_messages where sender=victim;
+ delete from cp_private.terms_log where member=victim;
+ delete from cp_private.members where id=victim;
+ else update cp_private.members set blocked=(op='block_member') where id=victim; end if;
+ insert into cp_private.role_events(actor,target,action) values(uid,victim,op);if victim=uid then return '{"removed":true}'; end if;
+ end if;
+ if op in ('grant_admin','revoke_admin') then
+ if not me.admin or uid=(data->>'target')::uuid then raise exception 'forbidden'; end if;
+ perform 1 from cp_private.members m join auth.users u on u.id=m.id where not m.blocked and m.id=(data->>'target')::uuid and u.email_confirmed_at is not null and u.deleted_at is null and not exists(select from cp_private.owners where email=lower(u.email)) for update of m;
+ if not found then raise exception 'forbidden'; end if;
+ if op='grant_admin' then
+ insert into cp_private.delegates(member,granted_by) values((data->>'target')::uuid,uid) on conflict do nothing;
+ else delete from cp_private.delegates where member=(data->>'target')::uuid; end if;
+ update cp_private.members set admin=(op='grant_admin') where id=(data->>'target')::uuid;
+ insert into cp_private.role_events(actor,target,action) values(uid,(data->>'target')::uuid,op);
+ end if;
+ allowed:=public.cp_active();
+ if op='progress' then
+ if not allowed then raise exception 'expired'; end if;
+ perform 1 from cp_private.sessions where id=(data->>'lesson')::bigint and replay and coalesce(video,url)=data->>'source' for share;
+ if not found then raise exception 'missing_session'; end if;
+ insert into cp_private.viewing as v(member,lesson,seconds,duration,done)
+ values(uid,(data->>'lesson')::bigint,(data->>'seconds')::int,(data->>'duration')::int,(data->>'done')::boolean)
+ on conflict(member,lesson) do update set seconds=excluded.seconds,duration=excluded.duration,done=excluded.done or v.done,touched=clock_timestamp();
+ return 'true';
+ end if;
+
+ if op='publish_many' then
+ if not me.admin then raise exception 'forbidden'; end if;
+ if coalesce(jsonb_array_length(data->'lessons'),0) not between 1 and 30 then raise exception 'invalid_batch'; end if;
+ insert into cp_private.submissions values(uid,(data->>'batch')::uuid) on conflict do nothing;
+ if found then
+ for rowdata in select value from jsonb_array_elements(data->'lessons') loop
+ perform public.cp_app('publish',rowdata);
+ end loop;
+ end if;
+ elsif op='send' then
+ if not allowed then raise exception 'expired'; end if;
+ perform 1 from cp_private.members where id=uid for update;
+ if exists(select 1 from public.cp_messages where sender=uid and sent>clock_timestamp()-interval '1 second') then raise exception 'slow'; end if;
+ insert into public.cp_messages(sender,name,body) values(uid,me.name,trim(data->>'body'));
+ return 'true';
+ elsif op='rename' then
+ update cp_private.members set name=trim(data->>'name') where id=uid returning * into me;
+ elsif op in ('publish','remove','moderate') then
+ if not me.admin then raise exception 'forbidden'; end if;
+ if op='publish' then
+ if not (data ? 'video') and data ? 'id' and exists(select from cp_private.sessions where id=(data->>'id')::bigint and (video is not null or series is not null or cover is not null)) then raise exception 'update_app'; end if;
+ if exists(select from (values (data->>'video'),(data->>'cover'),(data->>'course_cover')) v(path) where path is not null and not exists(select from storage.objects o where o.bucket_id='de-recordings' and o.name=path)) then raise exception 'missing_file'; end if;
+ if data ? 'id' then
+ update cp_private.sessions set course_cover=case when data ? 'course_cover' then data->>'course_cover' else course_cover end,unit=coalesce(data->>'unit',unit),instructor=case when data ? 'instructor' then nullif(trim(data->>'instructor'),'') else instructor end,title=data->>'title',starts=(data->>'starts')::timestamptz,url=data->>'url',replay=(data->>'replay')::boolean,video=data->>'video',cover=data->>'cover',series=nullif(trim(data->>'series'),''),part=(data->>'part')::int where id=(data->>'id')::bigint;
+ if not found then raise exception 'missing_session'; end if;
+ else
+ insert into cp_private.sessions(course_cover,unit,instructor,title,starts,url,replay,video,cover,series,part) values(data->>'course_cover',coalesce(data->>'unit','part'),nullif(trim(data->>'instructor'),''),data->>'title',(data->>'starts')::timestamptz,data->>'url',(data->>'replay')::boolean,data->>'video',data->>'cover',nullif(trim(data->>'series'),''),(data->>'part')::int);
+ end if;
+ if nullif(trim(data->>'series'),'') is not null and data ? 'unit' then
+ update cp_private.sessions set course_cover=coalesce(data->>'course_cover',course_cover),unit=data->>'unit' where lower(series)=lower(trim(data->>'series'));
+ end if;
+ elsif op='moderate' then delete from public.cp_messages where id=(data->>'id')::bigint;
+ else delete from cp_private.sessions where id=(data->>'id')::bigint; end if;
+ end if;
+ return jsonb_build_object('me',to_jsonb(me),'active',allowed,
+ 'members',case when me.admin then (select jsonb_agg(to_jsonb(m)||jsonb_build_object('admin',cp_private.is_admin(m.id),'owner',exists(select from cp_private.owners o join auth.users u on lower(u.email)=o.email where u.id=m.id)) order by m.name) from cp_private.members m) end,
+ 'payments',(select jsonb_agg(to_jsonb(p)||jsonb_build_object('name',m.name) order by p.sent desc) from cp_private.payments p left join cp_private.members m on m.id=p.member where p.member=uid or me.admin),
+ 'viewing',coalesce((select jsonb_object_agg(lesson,to_jsonb(v)-'member') from cp_private.viewing v where member=uid),'{}'::jsonb),
+ 'sessions',(select jsonb_agg(case when allowed then to_jsonb(s) else to_jsonb(s)-'url'-'video'-'cover'-'course_cover' end order by s.starts desc) from cp_private.sessions s));
+end $function$
+;
+
+CREATE OR REPLACE FUNCTION public.cp_gateway(token text, action text, who uuid DEFAULT NULL::uuid, request uuid DEFAULT NULL::uuid, reference text DEFAULT NULL::text, result text DEFAULT NULL::text)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+ SET "TimeZone" TO 'Africa/Dar_es_Salaam'
+AS $function$
+declare p cp_private.payments;
+begin
+ if not exists(select 1 from cp_private.gateway where digest=sha256(convert_to(token,'UTF8'))) then raise exception 'forbidden'; end if;
+ if action='reserve' then
+ perform 1 from cp_private.members where id=who for update;
+ if not found then raise exception 'member'; end if;
+ select * into p from cp_private.payments where member=who and status='Inasubiri' for update;
+ if p.id is null then
+ if exists(select 1 from cp_private.payments where member=who and sent>now()-interval '1 minute') or (select count(*) from cp_private.payments where member=who and sent>now()-interval '1 hour')>=5 then raise exception 'slow';end if;
+ insert into cp_private.payments(member,method) values(who,'Snippe') returning * into p;
+ end if;
+ elsif action='bind' then
+ update cp_private.payments set ref=reference where request_id=request and member=who and ref is null and status='Inasubiri' returning * into p;
+ if not found then select * into p from cp_private.payments where request_id=request and ref=reference and member=who;end if;
+ elsif action='lookup' then
+ select * into p from cp_private.payments where ref=reference and (who is null or member=who);
+ elsif action='cancel' then
+ update cp_private.payments set status='Imekataliwa' where member=who and request_id=request and ref is null returning * into p;
+ elsif action='settle' then
+ select * into p from cp_private.payments where ref=reference for update;
+ if p.id is not null and p.status='Inasubiri' and result in ('completed','expired','failed') then
+ if result='completed' then
+ update cp_private.members set expires=greatest(now(),expires)+interval '1 month' where id=p.member;
+ end if;
+ update cp_private.payments set status=case when result='completed' then 'Imethibitishwa' else 'Imekataliwa' end,reviewed=now() where id=p.id returning * into p;
+ end if;
+ end if;
+ if p.id is null then raise exception 'missing';end if;
+ return to_jsonb(p);
+end $function$
+;
+
+CREATE OR REPLACE FUNCTION public.de_chat(op text, data jsonb DEFAULT '{}'::jsonb)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare
+ uid uuid:=auth.uid(); mid bigint; opt integer; item public.cp_messages;
+ path text:=data->>'attachment'; opts jsonb:=data->'choices'; pid uuid; dest uuid;
+begin
+ if uid is null or not public.cp_active() then raise exception 'inactive'; end if;
+ if op='post' then
+   perform 1 from cp_private.members where id=uid for update;
+   if exists(select from public.cp_messages where sender=uid and sent>clock_timestamp()-interval '1 second') then raise exception 'slow'; end if;
+   if path is not null and (opts is not null or split_part(path,'/',1)<>uid::text or
+     coalesce(length(data->>'filename'),0) not between 1 and 180 or
+     not exists(select from storage.objects where bucket_id='de-chat' and name=path)) then raise exception 'invalid_file';end if;
+   if opts is not null and (jsonb_typeof(opts)<>'array' or jsonb_array_length(opts) not between 2 and 8 or
+     exists(select from jsonb_array_elements(opts) v where jsonb_typeof(v)<>'string' or length(trim(v#>>'{}')) not between 1 and 90)
+     or (select count(distinct lower(trim(v))) from jsonb_array_elements_text(opts) v)<>jsonb_array_length(opts))
+     then raise exception 'invalid_poll';end if;
+   insert into public.cp_messages(sender,name,body,reply_to,attachment,filename,choices)
+   select uid,name,trim(data->>'body'),(data->>'reply')::bigint,path,case when path is not null then data->>'filename' end,opts from cp_private.members where id=uid returning id into mid;
+   return to_jsonb(mid);
+ elsif op='vote' then
+   mid:=(data->>'id')::bigint;opt:=(data->>'choice')::integer;
+   select * into item from public.cp_messages where id=mid for update;
+   if item.choices is null or opt is null or opt<0 or opt>=jsonb_array_length(item.choices) then raise exception 'invalid_vote';end if;
+   insert into cp_private.de_votes values(mid,uid,opt) on conflict(msg,voter) do update set choice=excluded.choice where de_votes.choice<>excluded.choice;
+   if found then update public.cp_messages set revision=revision+1 where id=mid;end if;
+   return 'true';
+ elsif op='results' then
+   return coalesce((select jsonb_object_agg(msg,summary) from (
+     select msg,jsonb_build_object('mine',max(choice) filter(where voter=uid),'counts',jsonb_object_agg(choice,n)) summary from
+     (select msg,choice,voter,count(*) over(partition by msg,choice) n from cp_private.de_votes
+      where msg in (select v::bigint from jsonb_array_elements_text(data->'ids') v limit 100)) a group by msg) b),'{}');
+ end if;
+ if op not in ('join','leave','pulse','signal','room') then raise exception 'invalid_chat';end if;
+ pid:=(data->>'peer')::uuid;
+ if op='room' then
+   delete from cp_private.de_peers where seen<now()-interval '40 seconds';
+ end if;
+ if op='join' then
+   perform pg_advisory_xact_lock(5820359);
+   delete from cp_private.de_peers where seen<now()-interval '40 seconds' or member=uid;
+   if (select count(*) from cp_private.de_peers)>=6 then raise exception 'room_full';end if;
+   insert into cp_private.de_peers(member,peer,video) values(uid,pid,coalesce((data->>'video')::boolean,false));
+ elsif op='leave' then
+   delete from cp_private.de_peers where member=uid and peer=pid;return 'true';
+ elsif op in ('pulse','signal') then
+   update cp_private.de_peers set seen=now(),video=coalesce((data->>'video')::boolean,video) where member=uid and peer=pid and seen>now()-interval '40 seconds';
+   if not found then raise exception 'call_ended';end if;
+   if op='pulse' then
+     delete from cp_private.de_signals where dst=pid and created<=now()-interval '45 seconds';
+   end if;
+   if op='signal' then
+     dest:=(data->>'to')::uuid;
+     if pid=dest or coalesce(length(data#>>'{payload,sdp}'),0)=0 or length(data->>'payload')>64000 or data#>>'{payload,type}' not in ('offer','answer') then raise exception 'invalid_signal';end if;
+     insert into cp_private.de_signals(src,dst,payload) values(pid,dest,data->'payload') on conflict do nothing;
+     return 'true';
+   end if;
+ end if;
+ return jsonb_build_object('peers',coalesce((select jsonb_agg(jsonb_build_object('id',p.peer,'name',m.name,'video',p.video))
+ from cp_private.de_peers p join cp_private.members m on p.member=m.id where p.seen>now()-interval '40 seconds' and not m.blocked),'[]'),
+ 'signals',case when op='pulse' then coalesce((select jsonb_object_agg(src,payload) from cp_private.de_signals where dst=pid and created>now()-interval '45 seconds'),'{}') else '{}'::jsonb end);
+end $function$
+;
+
+CREATE OR REPLACE FUNCTION public.de_pending(token text, who uuid DEFAULT NULL::uuid, request uuid DEFAULT NULL::uuid)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+begin
+ if not exists(select 1 from cp_private.gateway where digest=sha256(convert_to(token,'UTF8'))) then raise exception 'forbidden'; end if;
+ return (select jsonb_build_object('member',p.member,'request_id',p.request_id,'ref',p.ref,'sent',p.sent)
+ from cp_private.payments p where p.status='Inasubiri'
+ and (who is null or p.member=who) and (request is null or p.request_id=request)
+ and (who is not null or request is not null or p.ref is null)
+ order by p.sent limit 1);
+end $function$
+;
+

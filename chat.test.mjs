@@ -13,6 +13,13 @@ create table auth.mfa_factors(user_id uuid,status text,factor_type text);
 create publication supabase_realtime;create schema storage;create table storage.buckets(id text,name text,public boolean,file_size_limit bigint,allowed_mime_types text[]);create table storage.objects(bucket_id text,name text);`);
 await db.exec(readFileSync("schema.sql", "utf8"));
 await db.exec(readFileSync("security38-hardening.sql", "utf8"));
+if (process.env.DE_REHEARSE === "1") {
+  const count = async () => Number((await db.query("select count(*) n from pg_class where relnamespace='cp_private'::regnamespace and relkind='r' and relrowsecurity")).rows[0].n);
+  for(const [op,n] of [["enable",11],["disable",0],["enable",11]]) {
+    await db.exec(readFileSync("review/"+op+".sql","utf8"));
+    assert.equal(await count(),n);
+  }
+}
 const as = (n) =>
   db.exec("reset role; set role authenticated; set cp.id='" + id(n) + "'");
 const rpc = async (op = "read", data = {}) =>
@@ -52,4 +59,19 @@ assert(file>poll);
 await db.exec("reset role; update cp_private.members set blocked=true where id='"+id(3)+"'");
 await as(3);await assert.rejects(chat("room"),/inactive/);
 await db.exec("reset role;set role anon");await assert.rejects(chat("room"),/permission denied/);
+for (let n=4;n<=8;n++) {
+  await db.exec(`reset role; insert into auth.users(id,email_confirmed_at) values('${id(n)}',now());
+    insert into auth.sessions(id,user_id) values('${id(n)}','${id(n)}');
+    insert into cp_private.members(id,name,expires) values('${id(n)}','Fixture ${n}',now()+interval '1 day')`);
+  await as(n);
+  assert.equal((await chat("join",{peer:id(n)})).peers.length,n-2);
+}
+await as(2);
+await assert.rejects(chat("join",{peer:id(2)}),/room_full/);
+await as(4);
+assert.equal((await chat("join",{peer:id(9)})).peers.length,6);
+await assert.rejects(chat("pulse",{peer:id(4)}),/call_ended/);
+await db.exec("reset role; update cp_private.de_peers set seen=now()-interval '41 seconds' where peer='"+id(9)+"'");
+await as(2);
+assert.equal((await chat("join",{peer:id(2)})).peers.length,6);
 await db.close(); console.log("PASS chat permissions, replies, voting and calls")

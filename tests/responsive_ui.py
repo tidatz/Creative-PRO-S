@@ -86,14 +86,52 @@ with sync_playwright() as p:
             page.route("https://*.supabase.co/**",respond)
             page.route("https://digital-elites.vercel.app/api/payment", lambda r:r.fulfill(json={"status":"ready"},headers={"Access-Control-Allow-Origin":"*"}))
             page.goto("https://creativepros.invalid/index.html")
+            page.click("[data-action=login]")
             def click(action): page.locator('[data-action="'+action+'"]').first.click()
             page.fill("[name=email]",user["email"])
             page.fill("[name=password]","fixture-pass")
             page.locator("form button:not([type])").first.click()
             page.locator("nav").wait_for()
             check_layout(page, (width,admin,"dashboard"))
+            assert page.locator("h1").first.inner_text() in ("Courses","Kozi")
+            assert page.locator(".grid article").count()>0
             if admin:
+                click("admin")
+                page.locator(".stats").wait_for()
                 assert page.locator(".stats article").count()==3
+                transfers=[]
+                limits=[0]
+                def payout(route):
+                    payload=route.request.post_data_json
+                    if payload['op'] in ['save','settings']:
+                        if payload['op']=='save':
+                            assert payload['revision']==len(limits)-1
+                            limits.append(payload['limit'])
+                        return route.fulfill(json=dict(limit=limits[-1],revision=len(limits)-1,remaining=limits[-1],mobile=True,bank=True))
+                    if payload['op']=='send':
+                        transfers.append(payload)
+                    route.fulfill(json=[dict(request_id=x['id'],amount=x['amount'],channel=x['channel'],suffix='0000',ref='test_transfer',status='pending',created_at=iso(0)) for x in transfers])
+                page.route("**/api/payout",payout)
+                page.locator("summary",has_text="Payout").click()
+                click("outList")
+                page.fill("#outLedger [name=limit]","10000")
+                assert not page.locator("form[data-op=outSend]").count()
+                page.once("dialog",lambda dlg:dlg.accept())
+                page.click("form[data-op=outSave] button")
+                page.wait_for_selector("form[data-op=outSend]")
+                assert limits==[0,10000]
+                for field,value in [('name','Fixture'),('account','255700000000'),('amount','5000')]:
+                    page.fill("#outLedger [name="+field+"]",value)
+                check_layout(page,(width,"payout"))
+                page.once("dialog",lambda dlg:dlg.dismiss())
+                page.click("form[data-op=outSend] button")
+                assert not transfers
+                page.once("dialog",lambda dlg:dlg.accept())
+                page.click("form[data-op=outSend] button")
+                page.locator("#outLedger [data-action^=outCheck]").wait_for()
+                assert len(transfers)==1 and transfers[0]['confirm']==transfers[0]['id']
+                assert not page.locator("form[data-op=outSend]").count()
+                page.locator("summary",has_text="Payout").click()
                 if width in [390,960,1280] and os.environ.get("DE_SCREENSHOTS"):
                     page.screenshot(path=f"tmp/admin-{width}.png",full_page=True)
             click("home")
@@ -118,11 +156,20 @@ with sync_playwright() as p:
             if width in [390,960,1280] and not admin and os.environ.get("DE_SCREENSHOTS"):
                 page.screenshot(path=f"tmp/player-{width}.png",full_page=True)
             # Play an actual short, silent fixture from the mocked private URL.
+            # The last clip can finish and be re-rendered between Playwright polls.
+            # Capture actual playing events before the first lesson starts.
+            page.evaluate("""() => {
+              window.playedLessons = [];
+              document.addEventListener("playing", e => {
+                if (e.target.matches(".screenbox video"))
+                  window.playedLessons.push(document.querySelector(".study h1").textContent);
+              }, true);
+            }""")
             page.locator("video").evaluate("v => v.play()")
             page.wait_for_function("document.querySelector('.study h1')?.textContent.includes('Lesson two')")
             page.wait_for_function("document.querySelector('video')?.readyState >= 1")
             assert page.locator("video").evaluate("(v) => v.playbackRate") == 1.5
-            page.wait_for_function("document.querySelector('video')?.paused === false || document.querySelector('video')?.ended || document.querySelector('#mediaHint')?.textContent.includes('Press play')")
+            page.wait_for_function("window.playedLessons.some(title => title.includes('Lesson two'))")
             if admin:
                 click("admin")
                 click("new")
@@ -143,6 +190,21 @@ with sync_playwright() as p:
             check_layout(page, (width,admin,"billing-sw"))
             click("home")
             check_layout(page, (width,admin,"home-sw"))
+            page.locator(".panels").wait_for()
+            page.wait_for_function("!document.querySelector('[aria-busy=true]')")
+            if admin:
+                data["me"]["admin"]=False
+                data["me"]["owner"]=False
+                page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+            elif width == 320:
+                page.evaluate("Date.now=()=>new Date().getTime()+365*86400000")
+            elif width == 390:
+                page.evaluate("window.dispatchEvent(new Event('offline'))")
+            else:
+                page.route("https://*.supabase.co/rest/v1/rpc/cp_active",lambda r:r.fulfill(json=False,headers={"Access-Control-Allow-Origin":"*"}))
+                page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+            page.wait_for_function("!document.querySelector('[data-kind=membership]') && document.body.innerText.includes('Huduma zimesitishwa')")
+            assert not page.locator('a[href="https://example.org/live"],video,.stats').count()
             assert not errors, (width, admin, errors)
             print("PASS",width,"admin" if admin else "member",flush=True)
             page.close()
