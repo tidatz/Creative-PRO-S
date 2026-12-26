@@ -99,6 +99,27 @@ with sync_playwright() as p:
                 click("admin")
                 page.locator(".stats").wait_for()
                 assert page.locator(".stats article").count()==3
+                transfers=[]
+                def payout(route):
+                    payload=route.request.post_data_json
+                    if payload['op']=='send':
+                        transfers.append(payload)
+                    route.fulfill(json=[dict(request_id=x['id'],amount=x['amount'],channel=x['channel'],suffix='0000',ref='test_transfer',status='pending',created_at=iso(0)) for x in transfers])
+                page.route("**/api/payout",payout)
+                page.locator("summary",has_text="Payout").click()
+                click("outList")
+                for field,value in [('name','Fixture'),('account','255700000000'),('amount','5000')]:
+                    page.fill("#outLedger [name="+field+"]",value)
+                check_layout(page,(width,"payout"))
+                page.once("dialog",lambda dlg:dlg.dismiss())
+                page.click("#outLedger button")
+                assert not transfers
+                page.once("dialog",lambda dlg:dlg.accept())
+                page.click("#outLedger button")
+                page.locator("#outLedger [data-action^=outCheck]").wait_for()
+                assert len(transfers)==1 and transfers[0]['confirm']==transfers[0]['id']
+                assert not page.locator("#outLedger form").count()
+                page.locator("summary",has_text="Payout").click()
                 if width in [390,960,1280] and os.environ.get("DE_SCREENSHOTS"):
                     page.screenshot(path=f"tmp/admin-{width}.png",full_page=True)
             click("home")

@@ -95,4 +95,9 @@ await assert.rejects(db.query("select public.de_chat('room')"),/inactive/);
 await as(3);assert.equal(await can(),false);
 await db.exec(`reset role;update cp_private.members set blocked=true where id='${id(2)}'`);
 await as(2);assert.equal(await can(),false);
-await db.close();console.log("PASS catalog, settings, server quote, protected legacy expiry, lifetime purchase, progress, block and community isolation");
+console.log("PASS catalog, settings, server quote, protected legacy expiry, lifetime purchase, progress, block and community isolation");
+
+await db.exec("reset role");
+await db.exec(readFileSync("review/payout.sql","utf8"));
+await (await import("./payout.test.mjs")).testPayout(db,as,id);
+await db.close();

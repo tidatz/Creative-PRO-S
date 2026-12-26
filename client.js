@@ -1753,7 +1753,7 @@ ${active && !order && !me.admin ? '<details class="renew"><summary>' + tr("Add a
           '<div class="eyebrow">' +
           (en ? "Admin dashboard" : "Dashibodi ya msimamizi") +
           "</div>" +
-          stats() + productSettings() + courseHistory(true) + paymentSummary(payments) +
+          stats() + payoutPanel() + productSettings() + courseHistory(true) + paymentSummary(payments) +
           '<h2 id="ledger">' +
           (en ? "Pending payments" : "Malipo yanayosubiri") +
           " (" +
@@ -2370,6 +2370,7 @@ async function act(k, d, el) {
   if (k === "refresh") return checkUpdate();
   if (k === "join") return sync(k, d, "entry");
   if (!state?.me) return;
+  if(k==="outList"||k==="outSend"||k.startsWith("outCheck:"))return outbound(k,d);
   if(k==="priceSet" && state.me.admin && d){
     const {error}=await db.rpc("de_course_settings",{pid:Number(d.pid),amount:Number(d.amount),details:d.details});
     if(error)throw error;
@@ -2835,3 +2836,60 @@ async function boot() {
   }
 }
 boot();
+
+function payoutOwner(){
+  return state?.me?.admin && state.members?.some(m=>m.id===user?.id && m.owner);
+}
+function payoutPanel(){
+  return payoutOwner() ? '<details><summary>Snippe · Payout</summary><p>'+
+    tr("Owner only. Sign in with 2FA within 10 minutes. Only preapproved destinations are allowed.",
+       "Kwa mmiliki pekee. Ingia kwa 2FA ndani ya dakika 10. Tumia akaunti iliyoidhinishwa tu.")+
+    '</p>'+btn("outList",tr("View payouts","Angalia fedha zinazotoka"),"wide soft")+
+    '<div id="outLedger" aria-live="polite"></div></details>' : "";
+}
+async function outbound(k,d){
+  const panel=$("#outLedger"),actor=user?.id,stamp=authEpoch;
+  if(!panel||!payoutOwner())return;
+  let payload={op:"list"};
+  if(k==="outSend"){
+    const amount=Number(d.amount),id=d.id,channel=d.bank.trim()?"bank":"mobile";
+    if(!confirm([tr("Send via Snippe? Fees may apply.","Tuma kupitia Snippe? Ada zinaweza kutozwa."),
+      money(amount),d.name,d.bank||tr("Mobile money","Simu"),d.account].join("\n")))return;
+    payload={op:"send",channel,id,confirm:id,amount,bank:d.bank.trim(),account:d.account.trim(),name:d.name.trim()};
+  }else if(k.startsWith("outCheck:"))payload={op:"check",id:k.slice(9)};
+  const same=()=>panel.isConnected && user?.id===actor && stamp===authEpoch && payoutOwner();
+  panel.textContent=tr("Checking…","Inakagua…");
+  try{
+    const s=(await db.auth.getSession()).data.session;
+    if(!same()||s?.user.id!==actor)return;
+    const call=async body=>{
+      const r=await fetch("/api/payout",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+s.access_token},
+        signal:AbortSignal.timeout(35000),body:JSON.stringify(body)});
+      if(!r.ok)throw Error(String(r.status));
+      return r.json();
+    };
+    if(payload.op!=="list")await call(payload);
+    const rows=await call({op:"list"});
+    if(!same())return;
+    const labels={review:tr("Verify with Snippe before any retry","Hakiki na Snippe kabla ya kujaribu tena"),
+      pending:tr("Pending","Inasubiri"),completed:tr("Completed","Imekamilika"),failed:tr("Failed","Imeshindikana")};
+    panel.innerHTML=rows.map(r=>'<article><b>'+money(r.amount)+'</b> · '+esc(r.channel)+' ••••'+esc(r.suffix)+
+      '<p>'+esc(labels[r.status])+'</p><small style="overflow-wrap:anywhere">'+dt(r.created_at)+' EAT · '+esc(r.ref||r.request_id)+'</small>'+
+      (r.status==="pending"?btn("outCheck:"+esc(r.request_id),tr("Check status","Kagua hali")):"")+'</article>').join("")||
+      '<p>'+tr("No payouts yet.","Bado hakuna fedha zilizotumwa.")+'</p>';
+    if(rows.some(r=>["pending","review"].includes(r.status)))return;
+    const field=(name,label,attrs="")=>'<label>'+label+'<input name="'+name+'" '+attrs+'></label>';
+    panel.innerHTML+='<form data-op="outSend" autocomplete="off">'+
+      '<input type="hidden" name="id" value="'+crypto.randomUUID()+'">'+
+      field("name",tr("Approved recipient","Jina la mpokeaji"),"required")+
+      field("bank",tr("Bank code · leave blank for mobile","Kodi ya benki · acha wazi kwa simu"))+
+      field("account",tr("Phone (255…) or account number","Simu (255…) au namba ya akaunti"),'inputmode="numeric" required pattern="[0-9]+"')+
+      field("amount",tr("Amount (TZS)","Kiasi (TSh)"),'type="number" min="1" step="1" required')+
+      '<button class="wide" type="submit">'+tr("Review payout","Hakiki kabla ya kutuma")+'</button></form>';
+  }catch(e){
+    if(same())panel.textContent=e.message==="503"?tr("Payouts are disabled.","Huduma ya kutoa fedha haijawashwa."):
+      e.message==="400"?tr("Check destination and amount.","Kagua mpokeaji na kiasi."):
+      tr("Sign in again with 2FA and check payout history. Do not resend an uncertain payment.",
+         "Ingia tena kwa 2FA na ukague historia. Usitume tena bila kuthibitisha hali ya ombi.");
+  }
+}
