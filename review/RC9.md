@@ -1,0 +1,36 @@
+# Digital Elites RC9 · 26 Desemba 2026 · QA pekee
+
+Mabadiliko yapo kwenye branch ya majaribio. Production ya mwisho iliyohakikiwa ni dpl_94v7XfyP3khq2M5JuVLr7F97QBWu. Usitumie script ya kusambaza CSS ya RC8 kusambaza mabadiliko haya. Hakuna migration ya production, APK mpya, wala uhamisho wa pesa katika hatua hii.
+
+## Matumizi na uthibitishaji
+
+| Mtumiaji | Njia ya kutumia | Ushahidi wa ndani |
+|---|---|---|
+| Mgeni | Fungua katalogi, picha, maelezo na bei. Chagua kozi au Omba kufundisha kabla ya login. | catalog.py, market_ui.py |
+| Mwanafunzi | Fungua kozi, hifadhi au jiandikishe bure. Kwa kozi ya kulipia subiri uthibitisho. Rudi Kozi zangu. | buy_course.py kwa majibu ya mfano, market.test.mjs kwa SQL, market_ui.py kwa bure |
+| Community | Jiunge kwa TSh 2,000 kwa mwezi wa kalenda. Tumia dashboard, mafunzo yaliyoteuliwa, chat na simu wakati uanachama ni hai. | SQL ya ufikiaji, UI ya chat ya majaribio |
+| Creator | Omba kwa wasifu, subiri idhini, fungua Studio, weka taarifa, cover na video 1–30 hadi 50 MiB kila faili. Tuma kwa ukaguzi. Angalia mauzo, salio na omba kutoa fedha. | market_ui.py na market.test.mjs |
+| Moderator | Kagua ujumbe 50 wa mwisho na ondoa ulio kinyume na kanuni. Haki ya kusimamia haitoi haki ya kushiriki bila uanachama. | SQL ya uteuzi na orodha, ukaguzi halisi wa maudhui bado |
+| Admin | Kagua waandishi, masomo na bei, idhinisha au rudisha sababu. Simamia ratiba na yaliyomo. Teua kozi ya jukwaa isiyo na bei kwa Community. | SQL na ukaguzi wa Creator na kozi kupitia Chromium |
+| Owner | Fungua Soko la kozi. Kwa AAL2 weka commission kwa oda zijazo, kiwango cha chini na Moderators. Kagua maombi ya fedha. | SQL ya majaribio, hakuna malipo halisi |
+
+Akaunti moja inaweza kubadilisha maeneo. Usimamizi unatumia ruhusa zilizokaguliwa na server. Creator hawezi kujikubalia. Idhini ya kutoa fedha hutenga salio pekee. Mgawanyo wa awali ni 80% kwa Creator na 20% kwa jukwaa. Kiwango cha chini kikikosekana ombi linazuiwa. VIBE CODING ni TSh 25,000, malipo ya mara moja. Haki iliyolipiwa zamani inaisha kwa tarehe ya awali.
+
+## Utekelezaji na majaribio
+
+Browser → Supabase Auth → cp_app kwa dashboard, de_market kwa ukaguzi na maombi, de_file kwa Storage, de_catalog kwa orodha. Tables mpya za cp_private zina RLS na haziruhusu anon/authenticated kusoma moja kwa moja. Oda huhifadhi mgawanyo zinapowekwa. Salio hutumia oda zilizothibitishwa tu na kutoa kiasi cha maombi yanayosubiri au yaliyoidhinishwa.
+
+Matokeo ya ndani ya 26 Desemba, takriban 19:11 EAT. Tumia Node, dependencies za lockfile, Python Playwright na DE_CHROMIUM. Tumia usanidi wa majaribio pekee kwa build.
+
+- PASS npm run build, npm test, node chat.test.mjs, node turn.test.cjs.
+- PASS DE_MARKET=1 DE_REHEARSE=1 node courses.test.mjs kwenye PGlite. Ilirudiwa kwa definitions za DE baada ya chat.sql. Oda tatu zilithibitishwa, ya nne ikabaki pending. Uanachama ulipoanza na kuisha, tatu zilibaki wazi na ya nne ilifungwa. Jaribio la uthibitisho mara mbili, kuzuia matumizi bila ruhusa, video iliyorudiwa, account block, kiwango cha chini na MFA lilipita.
+- PASS python tests/market_ui.py. Chromium 360 px ilitumia cp_app na de_market za SQL ndani ya PGlite kupitia stdin. Creator aliomba, Owner akaidhinisha, Creator akatuma kozi ya bure, Owner akaikubali, mwanafunzi akajiandikisha na player ikaonekana. Auth na Storage ni fixtures. Jaribio halithibitishi uchezaji wa video halisi.
+- PASS python tests/catalog.py, python tests/buy_course.py, python tests/responsive_ui.py, python tests/security_ui.py na python tests/chat_ui.py kwa fixtures. Ukubwa 320–1280 kwa dashboard zilizokuwepo. Voice, display capture na vitufe vya simu ni vya majaribio.
+
+## Masharti kabla ya production
+
+1. P0 · Supabase haikuonyesha branch ya staging. Hakiki backup ya data na Storage ya DE, restore iliyotengwa na ulinganifu wa grants na RPC. Snapshot ndani ya database pekee haitoshi. Hakuna mabadiliko ya TIDA au shared Auth.
+2. P0 · Kwenye nakala tu, linganisha schema na historia. Rehearsal ilitumia cover.sql, courses.sql, cover-products.sql na market.sql. Payout ina njia tofauti ya majaribio, haitakiwi kuwashwa kwa ajili ya Studio. Ikiwa definitions au ID ya VIBE CODING zimetofautiana simama na uhakiki. Jaribu vifaa vya zamani, redirects, MFA, SQL concurrent, sera za storage halisi na browser ya staging. Linganisha access ya zamani na mpya kwa tarehe.
+3. P0 · Thibitisha sandbox ya oda na reconciliation kupitia ushahidi ulioidhinishwa. Usibadilishe Snippe au kutumia fedha halisi. Pima simu mbili Android na desktop kwa Wi-Fi na data, TURN, kushiriki skrini, disconnect, refresh na kukoma kwa ruhusa. Uthibitisho wa QA wa vifaa 3–6 na kukataa cha saba bado unahitajika.
+4. P1 · Kagua muda wa URLs za media zilizosainiwa, usafishaji wa uploads zilizokatika, types za faili halisi, matumizi ya storage, retries, pagination na kukoma kwa session. Creator mwenye assets anahitaji ukaguzi kabla ya deletion. Thibitisha retention, haki za wanafunzi, refunds na makato. Hakuna uhamisho wa fedha kutoka kwenye idhini ya Creator. Uzuiaji wa Community pekee tofauti na account block haujakamilika.
+5. P0 · Baada ya QA, jaribu preview kwenye project digitalelites pekee. Usipromote preview ya fixtures. Jaribu rollback kwenye staging na client ya zamani bila kuondoa data. Hifadhi deployment ya mwisho na hakiki alias tena. Kwa hitilafu rudisha alias ya awali, zuia oda mpya kwenye njia iliyoathirika na tumia marekebisho ya SQL yanayohifadhi rekodi. Usifute schema wala kurejesha database ya pamoja bila utaratibu ulioidhinishwa.

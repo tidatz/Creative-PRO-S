@@ -67,6 +67,11 @@ await verifyCover();
 await db.exec(readFileSync("review/courses.sql","utf8"));
 await db.exec(readFileSync("review/cover-products.sql","utf8"));
 await verifyCover();
+if(process.env.DE_MARKET_UI==="1"){
+ await db.exec(readFileSync("review/market.sql","utf8"));
+ await (await import("./market-harness.mjs")).serve(db,as);
+ await db.close();process.exit(0);
+}
 const can=async()=> (await db.query("select public.de_file('read',$1) ok",[video])).rows[0].ok;
 await db.exec("set role anon");
 const listing=(await db.query("select public.de_catalog() v")).rows[0].v;
@@ -100,4 +105,5 @@ console.log("PASS catalog, settings, server quote, protected legacy expiry, life
 await db.exec("reset role");
 await db.exec(readFileSync("review/payout.sql","utf8"));
 await (await import("./payout.test.mjs")).testPayout(db,as,id);
+if(process.env.DE_MARKET==="1")await (await import("./market.test.mjs")).testMarket(db,as,id,rpc);
 await db.close();
