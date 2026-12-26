@@ -55,3 +55,10 @@ Hali ya release bado ni HOLD. Uhakiki huu unasasisha jaribio la video lililoelez
 ### Ukaguzi wa picha kupitia Vercel
 
 [Digital Elites QA UI](https://digitalelites-3q87z8whs-tidatzsupport-5256s-projects.vercel.app/) · dpl_4gddkzhgEUqm2ASiH2DriLSfo3pa · READY (preview). GET ya index na picha zote tano 200 kupitia Vercel connector. Ni picha zilizopigwa kutoka kwenye majaribio yaliyopita, hakuna backend, login, payment au secrets kwenye preview hii. Domain ya production digital-elites.vercel.app bado iliresolve dpl_94v7XfyP3khq2M5JuVLr7F97QBWu. Usipromote preview ya picha.
+
+## Production release preflight – 26 Desemba 2026 (hakuna production mutation)
+
+- Read-only Supabase: marketplace, withdrawals, de_catalog na de_market bado hazipo. DE ina tables 14. Cover RPC na policy zipo tayari na VIBE CODING bado ina ID 2. Hivyo usirudie cover.sql kwenye RC8 production.
+- Fingerprints za routines tisa za production zinalingana na rehearsal iliyotumia definitions za RC8. `review/rc9-release.mjs` huunganisha enable, courses, cover-products na market kuwa transaction moja yenye preflight, lock/statement timeouts na preconditions za RC8. `node review/rc9-release.mjs --print` huandika SQL tu; haifanyi connection wala migration. SHA-256: 8ee8625f02df50fa3deda5aed3ebb4ad1ac43371adb593dea9b9bf55fb16dfd8.
+- PASS `DE_BASELINE=1 node review/restore-check.mjs`: restore ya synthetic backup, atomic commit ya release SQL, forced-failure rollback (fingerprint ileile kabla/baada), legacy rights, marketplace, role/MFA na RLS. PASS npm run build (fixture only), npm test, chat.test.mjs, turn.test.cjs, payment.test.cjs na course-payment.test.cjs. Snippe ni mock pekee; hakuna pesa halisi.
+- Bado HOLD: backup salama ya data ya production/DE Storage na restore halisi hazijathibitishwa; staging ya bure haijaundwa. Usitumie SQL ya release kwa kutegemea matokeo ya data za majaribio pekee. Release ya zamani inaendelea na alias ileile. RC9 HTML sasa ina meta-version sahihi 5.0-rc9.
