@@ -1586,7 +1586,7 @@ function dashboard() {
   const up = sessions
       .filter((s) => !s.replay)
       .sort((a, b) => Date.parse(a.starts) - Date.parse(b.starts)),
-    old = sessions.filter((s) => s.replay && (!state.market || (screen==="home"?s.kind==="community":screen==="sessions"?s.kind!=="community":true)));
+    old = sessions.filter((s) => s.replay && (!state.market || (screen==="home"||screen==="sessions"&&filter==="community"?s.kind==="community"&&s.published:screen==="sessions"?s.kind!=="community"&&s.published:true)));
   const now = Date.now();
   const next =
     up
@@ -1643,7 +1643,7 @@ function dashboard() {
       return (
         `<div class="eyebrow">${en ? "Member dashboard" : "Dashibodi ya mwanachama"}</div><h1>${en ? "Welcome" : "Karibu"}, ${esc(me.name.trim().split(" ")[0])}!</h1>
         ${continueTile(old)}<div class="panels"><article class="passcard ${active ? "valid" : "due"}">` +
-        `<h3>${ic("checkmark-circle-outline")}Uanachama wako</h3><strong class="status">${active ? "Hai" : pending ? "Inasubiri" : me.expires ? "Imeisha" : "Haujaanza"}</strong><p>${until}</p>${active && !me.admin && Date.parse(me.expires) > now ? `<span class="countdown" data-kind="membership" data-countdown="${Date.parse(me.expires)}">${countdownLabel(Date.parse(me.expires))}</span>` : ""}${btn("pay", pending ? tr("Check payment", "Kagua malipo") : active ? "Angalia malipo" : tr("Pay TSh 2,000", "Lipa TSh 2,000"))}</article><article class="next livecard"><h3>${ic("videocam-outline")}${next && Date.parse(next.starts) <= Date.now() ? (en ? "Live session" : "Kipindi cha moja kwa moja") : "Kipindi kijacho"}</h3><h2 translate="${next ? "no" : "yes"}">${next ? esc(next.title) : "Ratiba mpya itaonekana hapa"}</h2><p>${next ? dt(next.starts) + " EAT" : "Unaweza kutafuta rekodi za awali."}</p>${next && Date.parse(next.starts) > now ? `<span class="countdown" data-countdown="${Date.parse(next.starts)}">${countdownLabel(Date.parse(next.starts))}</span>` : ""}${next?.url && /^https:\/\//i.test(next.url) && Date.parse(next.starts) <= Date.now() ? '<a class="wide" rel="noopener noreferrer" href="' + esc(next.url) + '">Fungua kiungo cha kipindi</a>' : btn(next ? "sessions" : "replays", next ? "Angalia ratiba" : "Tazama rekodi")}</article></div>${tile("chat", "chatbubbles-outline", "Gumzo la jamii", "Uliza swali au shiriki kazi yako")}<div class="line"><h2>Masomo ya karibuni</h2>${btn("replays", "Yote →", "clear")}</div><section class="grid">${
+        `<h3>${ic("checkmark-circle-outline")}Uanachama wako</h3><strong class="status">${active ? "Hai" : pending ? "Inasubiri" : me.expires ? "Imeisha" : "Haujaanza"}</strong><p>${until}</p>${active && !me.admin && Date.parse(me.expires) > now ? `<span class="countdown" data-kind="membership" data-countdown="${Date.parse(me.expires)}">${countdownLabel(Date.parse(me.expires))}</span>` : ""}${btn("pay", pending ? tr("Check payment", "Kagua malipo") : active ? "Angalia malipo" : tr("Pay TSh 2,000", "Lipa TSh 2,000"))}</article><article class="next livecard"><h3>${ic("videocam-outline")}${next && Date.parse(next.starts) <= Date.now() ? (en ? "Live session" : "Kipindi cha moja kwa moja") : "Kipindi kijacho"}</h3><h2 translate="${next ? "no" : "yes"}">${next ? esc(next.title) : "Ratiba mpya itaonekana hapa"}</h2><p>${next ? dt(next.starts) + " EAT" : "Unaweza kutafuta rekodi za awali."}</p>${next && Date.parse(next.starts) > now ? `<span class="countdown" data-countdown="${Date.parse(next.starts)}">${countdownLabel(Date.parse(next.starts))}</span>` : ""}${next?.url && /^https:\/\//i.test(next.url) && Date.parse(next.starts) <= Date.now() ? '<a class="wide" rel="noopener noreferrer" href="' + esc(next.url) + '">Fungua kiungo cha kipindi</a>' : btn(next ? "up" : state.market?"communityCourses":"replays", next ? "Angalia ratiba" : "Tazama rekodi")}</article></div>${tile("chat", "chatbubbles-outline", "Gumzo la jamii", "Uliza swali au shiriki kazi yako")}<div class="line"><h2>Masomo ya karibuni</h2>${btn(state.market?"communityCourses":"replays", "Yote →", "clear")}</div><section class="grid">${
           library(old, 3) || "<p>Hakuna rekodi bado.</p>"
         }</section>`
       );
@@ -1653,10 +1653,11 @@ function dashboard() {
     case "sessions":
       return (
         "<h1>" +
-        (filter === "up" ? "Ratiba ya vipindi" : tr("Courses","Kozi")) +
+        (filter === "up" ? "Ratiba ya vipindi" : filter==="community"?tr("Community courses","Kozi za Community"):tr("Courses","Kozi")) +
         '</h1><p>Saa za Tanzania</p><div class="tabs">' +
         btn("up", "Ratiba", filter === "up" ? "dark" : "soft") +
         btn("replays", tr("Courses","Kozi"), filter === "replays" ? "dark" : "soft") +
+        (state.market?btn("communityCourses","Community",filter==="community"?"dark":"soft"):"") +
         "</div>" +
         filters("kipindi kwa mada") +
         '<section class="grid">' +
@@ -2050,7 +2051,7 @@ async function checkUpdate() {
   if(!user || stamp!==authEpoch)return;
   const tab=refreshTabs.has(screen)?screen:"home";
   const lesson=tab==="course"?currentLesson()?.id:undefined;
-  sessionStorage.setItem("de:update",JSON.stringify({tab,release,lesson,id:user.id}));
+  sessionStorage.setItem("de:update",JSON.stringify({tab,release,lesson,filter,id:user.id}));
   location.replace("/?build="+release);
 }
 async function sync(op = "read", data = {}, dest = screen) {
@@ -2121,6 +2122,7 @@ async function init() {
       sessionStorage.removeItem("de:update");
       const resume=update?.id===user.id && refreshTabs.has(update.tab)
         && new URLSearchParams(location.search).get("build")===update.release;
+      if(resume&&["sessions","course"].includes(update.tab)&&["up","community","replays"].includes(update.filter))filter=update.filter;
       if(resume&&update.tab==="course"){
         chosen=Number.isSafeInteger(update.lesson)?update.lesson:undefined;
         originScreen="sessions";
@@ -2671,6 +2673,10 @@ async function act(k, d, el) {
     screen = "editor";
     return render();
   }
+  if(k==="communityCourses"&&state.market){
+    filter="community";
+    return sync("read",{},"sessions");
+  }
   if (["up", "replays", "sessions"].includes(k)) {
     filter = k === "up" ? "up" : "replays";
     k = "sessions";
@@ -3055,6 +3061,8 @@ function marketAdmin(){
  '<h3>'+tr("Chat moderators","Wasimamizi wa chat")+'</h3>'+
  (state.members||[]).filter(m=>!m.admin&&!m.blocked).map(m=>btn('market:moderator:'+m.id+':'+(w.mods?.includes(m.id)?'remove':'add'),esc(m.name)+' · '+(w.mods?.includes(m.id)?tr('Remove role','Ondoa jukumu'):tr('Appoint','Teua')),'wide soft')).join("")+'</details>':"");
 }
+// File objects are scoped to this form and session. Do not persist private object paths.
+const stagedUploads=new WeakMap();
 async function marketAction(k,d,el){
  const stamp=authEpoch,actor=user.id,back=screen;
  const valid=()=>stamp===authEpoch&&user?.id===actor;
@@ -3073,15 +3081,36 @@ async function marketAction(k,d,el){
   if(!files.length||files.length>30||titles.length!==files.length||titles.some(x=>x.length<3||x.length>110)||
     [d.art,...files].some((f,i)=>!f.size||f.size>52428800||!mime[f.type]||!f.type.startsWith(i?"video/":"image/")))
     return notice(tr("Check titles, file types and 50 MiB limit.","Kagua majina, aina na ukubwa wa faili hadi 50 MiB."));
+  const status=el.querySelector('[role="status"]');
   const upload=async(f,i)=>{
    el.querySelector('[role="status"]').textContent=tr("Uploading","Inapakia")+" "+i+" / "+(files.length+1);
-   const file=await call("asset",{ext:mime[f.type]});
+   if(!valid()||!el.isConnected)throw Error("session_changed");
+   const previous=stagedUploads.get(f);
+   let file;
+   if(previous?.stamp===stamp&&previous.actor===actor&&previous.form===el){
+    const check=await call("asset_status",{target:previous.file});
+    if(check==="ready")return previous.file;
+    if(check==="retry")file=previous.file;
+   }
+   if(!file)file=await call("asset",{ext:mime[f.type]});
+   stagedUploads.set(f,{file,actor,form:el,stamp});
    const {error}=await storeMedia().upload(file,f,{contentType:f.type,upsert:false});
    if(error)throw error;
    return file;
   };
-  data={id:d.id,title:d.title,category:d.category,description:d.description,price:Number(d.price),art:await upload(d.art,1),lessons:[]};
+  const inputs=Array.from(el.elements);
+  inputs.forEach(x=>x.disabled=true);
+  try{
+  data={id:d.id,title:d.title,category:d.category,description:d.description,price:Number(d.price),art:await upload(el.elements.art.files[0],1),lessons:[]};
   for(const [i,file] of files.entries())data.lessons.push({title:titles[i],video:await upload(file,i+2)});
+  await call("submit",data);
+  if(valid())await sync("read",{},back);
+  if(valid())notice(tr("Submitted for review.","Imetumwa kwa ukaguzi."));
+  }catch(e){
+   if(valid()&&el.isConnected)status.textContent=tr("Submission not confirmed. Retry here to reuse uploaded files.","Uwasilishaji haujathibitishwa. Jaribu tena hapa kuendelea na faili zilizopakiwa.");
+   throw e;
+  }finally{inputs.forEach(x=>x.disabled=false)}
+  return;
  }else if(op==="save")data.saved=decision==="yes";
  else if(op.endsWith("_review")||["rules","moderator","withdraw","community","moderate"].includes(op)){
   if(decision==="rejected"){

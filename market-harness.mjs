@@ -7,6 +7,11 @@ export async function serve(db,as){
   try{
    if(![1,2,3].includes(who))throw Error('unknown fixture');
    await as(who);
+   if(fn==='can_read_fixture'){
+    const result=await db.query("select public.de_file('read',$1) ok",[data.file]);
+    console.log(JSON.stringify({value:result.rows[0].ok}));
+    continue;
+   }
    if(fn==='storage_fixture'){
     const result=await db.query("select public.de_file('upload',$1) ok",[data.file]);
     if(!result.rows[0].ok)throw Error('upload denied');

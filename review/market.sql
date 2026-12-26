@@ -163,6 +163,12 @@ begin
   insert into cp_private.creators(member,bio) values(u,trim(data->>'bio'))
   on conflict(member) do update set bio=excluded.bio,status='pending',feedback=null,reviewer=null,updated=now() where cp_private.creators.status='rejected';
   if not found then raise exception 'already_applied';end if;
+ elsif op='asset_status' then
+  if not cp_private.approved(u) or not exists(select from cp_private.creator_assets where file=target and member=u)
+   then raise exception 'forbidden';end if;
+  if exists(select from storage.objects where bucket_id='de-recordings' and name=target) then return to_jsonb('ready'::text);end if;
+  if public.de_file('upload',target) then return to_jsonb('retry'::text);end if;
+  return to_jsonb('expired'::text);
  elsif op='asset' then
   if not cp_private.approved(u) or coalesce(data->>'ext','') not in ('jpg','png','webp','mp4','webm') then raise exception 'forbidden';end if;
   perform 1 from cp_private.creators where member=u for update;
@@ -175,9 +181,15 @@ begin
   if pg_column_size(data)>65536 or
     (select count(distinct l->>'video') from jsonb_array_elements(data->'lessons') l)<>jsonb_array_length(data->'lessons')
     then raise exception 'invalid_lessons';end if;
+  perform 1 from cp_private.creators where member=u for update;
+  select * into c from cp_private.submitted_courses where id=(data->>'id')::uuid and author=u;
+  if found then
+   if (c.title,c.category,c.description,c.price,c.art,c.lessons) is distinct from
+    (trim(data->>'title'),trim(data->>'category'),trim(data->>'description'),(data->>'price')::int,data->>'art',data->'lessons') then raise exception 'submission_conflict';end if;
+   return 'true';
+  end if;
   if not exists(select from cp_private.creator_assets a join storage.objects o on o.name=a.file and o.bucket_id='de-recordings'
     where a.member=u and a.file=data->>'art' and a.file ~ '[.](jpg|webp|png)$' and o.metadata->>'mimetype' in ('image/jpeg','image/png','image/webp')) then raise exception 'missing_cover';end if;
-  perform 1 from cp_private.creators where member=u for update;
   if exists(select from cp_private.submitted_courses d cross join lateral jsonb_array_elements(d.lessons) a
    join jsonb_array_elements(data->'lessons') b on a->>'video'=b->>'video' where d.status<>'rejected') then raise exception 'video_in_use';end if;
   for item in select * from jsonb_array_elements(data->'lessons') loop

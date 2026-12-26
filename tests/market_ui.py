@@ -13,6 +13,13 @@ def fixture():
   try: yield db
   finally: db.stdin.close()
 errors=[]
+uploads=[]
+progress=[]
+video=subprocess.check_output(['ffmpeg','-loglevel','error','-f','lavfi','-i','testsrc2=size=160x90:rate=10','-t','8','-c:v','libvpx','-threads','1','-f','webm','pipe:1'])
+def readable(who,file):
+ db.stdin.write(json.dumps(dict(who=who,fn='can_read_fixture',data=dict(file=file)))+'\n')
+ db.stdin.flush()
+ return json.loads(db.stdout.readline())['value']
 def login(who,action='login'):
  t=b.new_page(viewport={'width':360,'height':820})
  t.on('dialog',lambda d:d.accept())
@@ -25,9 +32,20 @@ def login(who,action='login'):
   elif '/user' in r.url:result=actor
   elif '/storage/v1/object/de-recordings/' in r.url and r.method=='POST':
    file=r.url.split('/')[-1]
-   db.stdin.write(json.dumps(dict(who=who,fn='storage_fixture',data=dict(file=file,mime='video/mp4' if file.endswith('.mp4') else 'image/jpeg')))+'\n')
+   uploads.append(file)
+   if len(uploads)==2:
+    route.fulfill(status=400,json={'message':'Interrupted fixture'},headers={'Access-Control-Allow-Origin':'*'})
+    return
+   db.stdin.write(json.dumps(dict(who=who,fn='storage_fixture',data=dict(file=file,mime='video/webm' if file.endswith('.webm') else 'image/jpeg')))+'\n')
    db.stdin.flush()
    result=json.loads(db.stdout.readline())['value']
+  elif '/storage/v1/object/sign/de-recordings/' in r.url:
+   file=r.url.split('/')[-1].split('?')[0]
+   assert readable(who,file)
+   if r.method=='GET':
+    route.fulfill(body=video,content_type='video/webm',headers={'Access-Control-Allow-Origin':'*','Accept-Ranges':'bytes'})
+    return
+   result={'signedURL':'/object/sign/de-recordings/'+file+'?token=fixture'}
   elif '/storage/v1/object/sign/' in r.url:result=[]
   elif '/rpc/' in r.url:
    fn=r.url.split('/rpc/')[1].split('?')[0]
@@ -36,6 +54,7 @@ def login(who,action='login'):
    reply=json.loads(db.stdout.readline())
    if 'error' in reply: errors.append(reply['error'])
    result=reply.get('value')
+   if (r.post_data_json or {}).get('op')=='progress' and result: progress.append(r.post_data_json['data']['seconds'])
   else:result={}
   route.fulfill(json=result,headers={'Access-Control-Allow-Origin':'*'})
  t.route('**/*',lambda r:r.abort())
@@ -71,12 +90,15 @@ with fixture() as db,sync_playwright() as p:
  form=creator.locator('form[data-op="market:submit"]')
  for k,v in dict(title='Open class',price='0',category='Design',description='Study design together',titles='First lesson').items():
   form.locator('[name='+k+']').fill(v)
- for name,ext,mime in [('art','jpg','image/jpeg'),('videos','mp4','video/mp4')]:
-  form.locator('[name='+name+']').set_input_files(dict(name='test.'+ext,mimeType=mime,buffer=b'fixture'))
+ for name,ext,mime in [('art','jpg','image/jpeg'),('videos','webm','video/webm')]:
+  form.locator('[name='+name+']').set_input_files(dict(name='test.'+ext,mimeType=mime,buffer=video if name=='videos' else b'fixture'))
  click(creator,'refresh')
  assert form.locator('[name=title]').input_value()=='Open class'
  form.locator('button').click()
+ creator.wait_for_selector('form[data-op="market:submit"] [role=status]:has-text("faili zilizopakiwa"),form[data-op="market:submit"] [role=status]:has-text("Retry here")')
+ form.locator('button').click()
  creator.get_by_text('Open class',exact=True).first.wait_for()
+ assert len(uploads)==3 and uploads[1]==uploads[2] and uploads[0]!=uploads[1],uploads
  click(owner,'space:admin')
  approve=owner.locator('[data-action^="market:course_review:"][data-action$="approved"]')
  approve.wait_for(state='attached')
@@ -87,14 +109,27 @@ with fixture() as db,sync_playwright() as p:
  assert not member.locator('[data-action="space:admin"]').count()
  click(member,'space:home')
  fits(member)
+ click(member,'communityCourses')
+ member.wait_for_selector('[data-action=communityCourses].dark')
+ assert not member.locator('.openCourse').count()
  click(member,'space:sessions')
  member.locator('.openCourse').filter(has_text='Open class').first.click()
+ assert not readable(3,uploads[-1])
  member.locator('[data-action^="market:enroll:"]').click()
- member.wait_for_selector('.screenbox video')
+ member.wait_for_function("document.querySelector('.screenbox video')?.readyState >= 1")
+ assert readable(3,uploads[-1])
+ member.locator('.screenbox video').evaluate("v=>v.play()")
+ member.wait_for_function("document.querySelector('.screenbox video').currentTime>1.1")
+ with member.expect_response(lambda r:'/rpc/cp_app' in r.url and (r.request.post_data_json or {}).get('op')=='progress'):
+  member.locator('.screenbox video').evaluate("v=>v.pause()")
+ assert progress[-1]>=1
  for page,selector in [(creator,'.marketStats'),(member,'.screenbox video')]:
   page.route('**/release.json',lambda r:r.fulfill(json={'release':'b'*36}))
   click(page,'refresh')
   page.wait_for_url('**/?build='+'b'*36)
   page.wait_for_selector(selector)
+ member.wait_for_function("document.querySelector('.screenbox video')?.currentTime >= 1")
+ for page in (creator,owner,member):page.wait_for_load_state("networkidle")
+ b.close()
  assert not errors,errors
- print('PASS Chromium + in-memory SQL, creator application, owner review, studio, workspace switch, member navigation draft protection, refresh restoration and free course submission, review and enrollment (fixture storage)')
+ print('PASS Chromium + in-memory SQL, creator application, owner review, studio, workspace switch, member navigation draft protection, refresh restoration and interrupted upload recovery, catalog isolation, free course submission, review and enrollment, playback, progress and resume (fixture storage)')

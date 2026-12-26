@@ -43,7 +43,9 @@ export async function testMarket(db,as,id,rpc){
  const art=await act("asset",{ext:"jpg"}),video=await act("asset",{ext:"mp4"});
  const upload=path=>q("select public.de_file('upload',$1) r",[path]);
  assert(await upload(art));
+ assert.equal(await act('asset_status',{target:art}),'retry');
  await as(3);assert.equal(await upload(art),false);
+ await assert.rejects(act('asset_status',{target:art}),/forbidden/);
  await db.exec("reset role");
  for(const [name,mime] of [[art,"image/jpeg"],[video,"video/mp4"]])
   await db.query("insert into storage.objects(bucket_id,name,metadata) values('de-recordings',$1,$2)",[name,JSON.stringify({mimetype:mime})]);
@@ -52,7 +54,10 @@ export async function testMarket(db,as,id,rpc){
  await as(2);
  await assert.rejects(act("submit",{...draft,lessons:[...draft.lessons,...draft.lessons]}));
  await assert.rejects(act("submit",{...draft,lessons:[{...draft.lessons[0],extra:"invalid"}]}));
+ assert.equal(await act('asset_status',{target:art}),'ready');
  await act("submit",draft);
+ assert.equal(await act("submit",draft),true);
+ await assert.rejects(act("submit",{...draft,price:0}),/submission_conflict/);
  await assert.rejects(rpc("delete_self",{confirmation:"DELETE"}),/creator_retention_review/);
  await assert.rejects(act("course_review",{...review,target:draft.id}));
  await as(1);await act("course_review",{...review,target:draft.id});
