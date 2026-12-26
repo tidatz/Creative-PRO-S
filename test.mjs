@@ -13,6 +13,13 @@ create table auth.mfa_factors(user_id uuid,status text,factor_type text);
 create publication supabase_realtime;create schema storage;create table storage.buckets(id text,name text,public boolean,file_size_limit bigint,allowed_mime_types text[]);create table storage.objects(bucket_id text,name text);`);
 await db.exec(readFileSync("schema.sql", "utf8"));
 await db.exec(readFileSync("security38-hardening.sql", "utf8"));
+if (process.env.DE_REHEARSE === "1") {
+  const count = async () => Number((await db.query("select count(*) n from pg_class where relnamespace='cp_private'::regnamespace and relkind='r' and relrowsecurity")).rows[0].n);
+  for(const [op,n] of [["enable",11],["disable",0],["enable",11]]) {
+    await db.exec(readFileSync("review/"+op+".sql","utf8"));
+    assert.equal(await count(),n);
+  }
+}
 const as = (n) =>
   db.exec("reset role; set role authenticated; set cp.id='" + id(n) + "'");
 const rpc = async (op = "read", data = {}) =>
@@ -72,6 +79,12 @@ await gw("settle", null, "REF1234", "completed");
 await as(2);
 assert.equal((await rpc()).me.expires, until);
 assert.equal((await rpc()).sessions[0].url, "https://example.org");
+await db.exec("reset role; set time zone 'Africa/Dar_es_Salaam'; update cp_private.members set expires='2096-01-31 14:00+03' where id='"+id(2)+"'; update cp_private.payments set sent=now()-interval '2 minutes';set role anon");
+const renewal=await gw("reserve");
+await gw("bind",renewal.request_id,"RENEW01");
+await gw("settle",null,"RENEW01","completed");
+await as(2);
+assert.equal(Date.parse((await rpc()).me.expires),Date.parse("2096-02-29T14:00:00+03:00"));
 await rpc("send", { body: "abc" });
 const messages = async () =>
   (await db.query("select * from public.cp_messages")).rows.length;

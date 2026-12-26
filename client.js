@@ -1,10 +1,28 @@
+import {initial,storefront} from "./catalog.js";
+let catalog=initial;
+let requested=Number(new URLSearchParams(location.search).get("course"))||0;
+let communityPage=false;
+function goPublic(id=0,community=false,push=true){
+  communityPage=community;
+  requested=id;
+  sessionStorage.removeItem("de:courseIntent");
+  if(push&&!native) history.pushState({}, "",id?"?course="+id:community?"?community=1":"/");
+  screen="welcome"; render();
+}
+function intent(){
+  try{return JSON.parse(sessionStorage.getItem("de:courseIntent")||"null")}catch{return null}
+}
+window.addEventListener("popstate",()=>{
+  const q=new URLSearchParams(location.search);
+  if(!user&&!recovering)goPublic(Number(q.get("course"))||0,q.has("community"),false);
+});
 import {community,shell} from "./community.js";
 let groupChat;
 import { en, t, change, localize } from "./language.js";
 import { englishTerms } from "./terms.js";
 import { version, terms } from "./terms.js";
-import { welcome } from "./welcome.js";
-let leaveWelcome, sdk;
+
+let sdk;
 import glyph from "./glyph.json";
 const $ = (x) => document.querySelector(x),
   main = $("main"),
@@ -76,7 +94,7 @@ let db,
   authEpoch = 0,
   busy = false,
   edit,
-  filter = "up",
+  filter = "replays",
   mode = "login";
 const tabs = [
   ["home", "home", "Mwanzo"],
@@ -115,6 +133,8 @@ function fail(e) {
         "Huduma ya authenticator haipatikani. Kagua mipangilio.",
       ),
     );
+  if(m==="stale"||m.includes("stale"))return notice(tr("Settings changed. Refresh and review the current amounts.","Mipangilio imebadilika. Gusa Refresh kisha hakiki kiasi upya."));
+  if(m.includes("creator_retention_review"))return notice(tr("Contact support to review course files and outstanding earnings before deletion.","Wasiliana na msaada ili kukagua faili za kozi na mapato kabla ya kufuta akaunti."));
   if (m.includes("pending_payment"))
     return notice(
       tr(
@@ -373,14 +393,62 @@ async function openSecurity() {
   screen = "security";
   render();
 }
+// Clear cached paid data, including dialogs and media, before any network retry.
+function lockPaid() {
+  if (!state?.me || (!state.market && !state.active && !state.me.admin && !state.sessions?.some(s=>s.course_access))) return;
+  authEpoch++;
+  activeTransfer?.();
+  document.querySelectorAll("dialog").forEach(x => {x.close(); x.replaceChildren()});
+  draft = edit = chosen = undefined;
+  const scoped=!!state.market;
+  state = {me:{...state.me, admin:false, owner:false}, active:false,
+           sessions:[], payments:[], viewing:{}, members:[],...(scoped?{market:{}}:{})};
+  screen = scoped?"sessions":"home";
+  filter="replays";
+  render();
+  notice(tr("Access paused. Refresh to verify membership.", "Huduma zimesitishwa. Bonyeza Refresh kuhakiki uanachama."));
+}
+function expirePaid() {
+  if(!state?.active||(!state.market&&state.me?.admin)||!(Date.parse(state.me?.expires)<=Date.now()))return;
+  const scoped=!!state.market;
+  const target=screen==="course"&&currentLesson()?.kind!=="community"?"entry":
+    ["studio","student","saved","admin","me"].includes(screen)?"entry":"sessions";
+  lockPaid();
+  if(scoped&&user&&navigator.onLine){
+    const stamp=authEpoch;
+    queueMicrotask(()=>{if(stamp===authEpoch&&user)sync("read",{},target).catch(fail)});
+  }
+}
+setInterval(expirePaid, 1000);
+window.addEventListener("offline", lockPaid);
 async function checkAccess() {
+  expirePaid();
   if (document.hidden || !state?.me || !db || busy || checkingAccess) return;
   checkingAccess = true;
   try {
-    await rpc("check_access");
+    const snapshot = state;
+    if(snapshot.market && ["studio","moderation","admin"].includes(screen)){
+      const fresh=await rpc();
+      if(state===snapshot && (fresh.market?.moderator!==snapshot.market.moderator || fresh.market?.owner!==snapshot.market.owner ||
+         fresh.me?.admin!==snapshot.me.admin || fresh.market?.creator?.status!==snapshot.market.creator?.status))lockPaid();
+    }else if(screen==="course" && currentLesson()?.course_access){
+      const current=currentLesson();
+      const fresh=await rpc();
+      if(state===snapshot && !fresh?.sessions?.some(s=>s.id===current.id && s.course_access && (s.video||s.url)===(current.video||current.url)))lockPaid();
+    } else if (snapshot.me.admin) {
+      const fresh = await rpc();
+      if (state === snapshot && (!fresh?.me?.admin || (snapshot.active&&!fresh.active) || (snapshot.market?.owner&&!fresh.market?.owner))) lockPaid();
+    } else {
+      await rpc("check_access");
+      if (state === snapshot && snapshot.active) {
+        const result = await db.rpc("cp_active");
+        if (state === snapshot && (result.error || result.data !== true)) lockPaid();
+      }
+    }
   } catch (e) {
     if (/account_blocked|session_revoked|confirm_email/.test(e.message || "")) fail(e);
     else if (e.message?.includes("need_mfa")) await init().catch(fail);
+    else if (e.message !== "session_changed") lockPaid();
   } finally {
     checkingAccess = false;
   }
@@ -388,6 +456,7 @@ async function checkAccess() {
 document.addEventListener("visibilitychange", checkAccess);
 setInterval(checkAccess, 30000);
 
+let resendAfter = 0;
 function auth() {
   if (screen === "resend")
     return (
@@ -410,7 +479,7 @@ function auth() {
       "</section>"
     );
   const reg = screen === "register";
-  return `<section class="sign"><div class="photo ${reg ? "join" : "login"}"></div><div class="fields"><h1>${reg ? "Fungua akaunti" : "Karibu tena"}</h1>${googleButton()}<p class="divider">au kwa barua pepe</p>${form(screen, (reg ? input("name", "Jina kamili", "text", "", 'placeholder="Jina lako" required minlength=2 maxlength=60 autocomplete=name') : "") + input("email", "Barua pepe", "email", "", 'required placeholder="Barua pepe" autocomplete=email') + input("password", "Nenosiri", "password", "", 'required minlength=8 placeholder="Angalau herufi 8" autocomplete=' + (reg ? "new-password" : "current-password")) + (reg ? input("confirm", "Thibitisha nenosiri", "password", "", 'required placeholder="Rudia nenosiri" autocomplete=new-password') : "") + '<div class="line">' + "" + (reg ? "" : btn("forgot", "Umesahau nenosiri?", "clear eye")) + "</div>" + (reg ? agreement() : '<label class="remember"><input type="checkbox" name="remember" checked> ' + tr("Keep me signed in", "Nikumbuke kwenye kifaa hiki") + "</label>"), reg ? "Jisajili" : "Ingia")}<div class="switch">${reg ? "Una akaunti?" : "Huna akaunti?"} ${btn(reg ? "login" : "register", reg ? "Ingia" : "Jisajili", "clear")}</div>${reg ? "" : btn("emailCheck", tr("Resend confirmation", "Tuma uthibitisho tena"), "clear wide")}${btn("privacy", tr("Privacy policy", "Sera ya faragha"), "wide clear")}</div></section>`;
+  return `<section class="sign"><div class="photo ${reg ? "join" : "login"}"></div><div class="fields"><h1>${reg ? "Fungua akaunti" : tr("Sign in to your courses","Ingia kwenye kozi")}</h1>${reg ? "" : "<p>"+tr("TSh 2,000 per calendar month. No automatic charges.","TSh 2,000 kwa mwezi wa kalenda. Hakuna makato ya moja kwa moja.")+"</p>"}${googleButton()}<p class="divider">au kwa barua pepe</p>${form(screen, (reg ? input("name", "Jina kamili", "text", "", 'placeholder="Jina lako" required minlength=2 maxlength=60 autocomplete=name') : "") + input("email", "Barua pepe", "email", "", 'required placeholder="Barua pepe" autocomplete=email') + input("password", "Nenosiri", "password", "", 'required minlength=8 placeholder="Angalau herufi 8" autocomplete=' + (reg ? "new-password" : "current-password")) + (reg ? input("confirm", "Thibitisha nenosiri", "password", "", 'required placeholder="Rudia nenosiri" autocomplete=new-password') : "") + '<div class="line">' + "" + (reg ? "" : btn("forgot", "Umesahau nenosiri?", "clear eye")) + "</div>" + (reg ? agreement() : '<label class="remember"><input type="checkbox" name="remember" checked> ' + tr("Keep me signed in", "Nikumbuke kwenye kifaa hiki") + "</label>"), reg ? "Jisajili" : "Ingia")}<div class="switch">${reg ? "Una akaunti?" : "Huna akaunti?"} ${btn(reg ? "login" : "register", reg ? "Ingia" : "Jisajili", "clear")}</div>${reg ? "" : btn("emailCheck", tr("Resend confirmation", "Tuma uthibitisho tena"), "clear wide")}${btn("privacy", tr("Privacy policy", "Sera ya faragha"), "wide clear")}</div></section>`;
 }
 function filters(kind) {
   return (
@@ -495,9 +564,8 @@ function resumable(list) {
   );
 }
 function continueTile(items) {
-  if (!state.active) return "";
   for (const s of items
-    .filter((x) => record(x).touched)
+    .filter((x) => (x.course_access ?? state.active) && record(x).touched)
     .sort(
       (a, b) => Date.parse(record(b).touched) - Date.parse(record(a).touched),
     )) {
@@ -531,13 +599,71 @@ function library(items, limit = Infinity) {
         keywords = list
           .map((x) => x.title + " " + (x.instructor || ""))
           .join(" ");
-      return `<article class="course openCourse" data-action="lesson:${next.id}" data-item="course" data-keywords="${esc(keywords)}">${art ? '<img alt="" class="poster" loading="lazy" data-cover="' + esc(art.course_cover || art.cover) + '">' : cover(title)}
- <small>${list.length} ${tr(list.length === 1 ? "lesson" : "lessons", "masomo")} · ${pct}%</small><h2 translate="no">${esc(title)}</h2>
+      return `<article class="course openCourse" data-action="lesson:${next.id}" data-item="course" data-keywords="${esc(keywords)}">${art ? '<img alt="" class="poster" loading="lazy" data-cover="' + esc(art.course_cover || art.cover) + '">' : publicPoster(s)}
+ <small>${list.length} ${tr(list.length === 1 ? "lesson" : "lessons", "masomo")}${!state.market||s.course_access?" · "+pct+"%":""}</small><h2 translate="no">${esc(title)}</h2>
  ${next.instructor ? '<p translate="no">' + esc(next.instructor) + "</p>" : ""}
- <progress value="${pct}" max="100"></progress>${btn("lesson:" + next.id, pct === 100 ? tr("Review course", "Rudia kozi") : pct ? tr("Continue watching", "Endelea kutazama") : tr("View course", "Fungua kozi"))}</article>`;
+ ${pricing(s)}${!state.market||s.course_access?'<progress value="'+pct+'" max="100"></progress>':""}${btn("lesson:" + next.id, state.market&&s.course_access?(pct===100?tr("Review course","Rudia kozi"):tr("Start learning","Soma kozi")):state.market&&s.price?tr("Buy course","Nunua kozi"):pct === 100 ? tr("Review course", "Rudia kozi") : pct ? tr("Continue watching", "Endelea kutazama") : tr("View course", "Fungua kozi"))}</article>`;
     })
     .join("");
 }
+const money=n=>"TSh "+Number(n).toLocaleString("en-US");
+function pricing(s){
+  if(!s?.product)return "";
+  const own=state.orders?.find(o=>o.member===user.id&&o.product===s.product&&o.status!=="Imekataliwa");
+  const text=s.kind==="community"?"Digital Elites Community":s.kind==="free"?tr("Free","Bure"):own?.status==="Imethibitishwa"?tr("Purchased · lifetime access","Umenunua · bila kikomo"):s.price?money(s.price):tr("Price not set","Bei haijawekwa");
+  return '<p class="deCost">'+esc(text)+'</p>';
+}
+function checkout(s){
+  if(s.published===false)return "<p>"+tr("Unpublished","Haijachapishwa")+"</p>";
+  if(s.course_access)return "<p>"+tr("Lesson unavailable.","Somo halipatikani.")+"</p>";
+  if(s.kind==="free")return btn("market:enroll:"+s.product,tr("Enroll free","Jiandikishe bure"));
+  if(!s.product||!s.price)return btn("pay",tr("Join the Community","Jiunge na Community"));
+  const order=state.orders?.find(o=>o.member===user.id&&o.product===s.product);
+  if(order?.status==="Inasubiri"&&order.ref)
+    return '<article>'+tr("Payment pending","Malipo yanasubiri")+' · '+money(order.amount)+btn("courseCheck",tr("Check payment","Kagua malipo"))+'</article>';
+  return '<article class="deBuy"><h2>'+tr("Buy this course","Nunua kozi hii")+'</h2><p>'+tr("One payment for lifetime access. Community membership is separate.","Lipa mara moja, soma bila kikomo. Uanachama wa Community ni tofauti.")+'</p>'+
+    (order?.status==="Imekataliwa"?'<p>'+tr("Previous payment failed.","Malipo yaliyopita hayakufaulu.")+'</p>':"")+
+    (order?.status==="Inasubiri"?'<p>'+tr("Request pending. If charged, contact support before retrying.","Ombi linasubiri. Kama umekatwa pesa, wasiliana na msaada kabla ya kujaribu tena.")+'</p>':"")+
+    form("courseBuy",input("first",tr("First name","Jina la kwanza"),"text","","required maxlength=59")+input("last",tr("Last name","Jina la mwisho"),"text","","required maxlength=59")+input("phone",tr("Mobile money number","Namba ya malipo"),"tel","","required autocomplete=tel placeholder=07XXXXXXXX"),
+    tr("Pay with Snippe · ","Lipa kwa Snippe · ")+money(s.price))+'</article>';
+}
+function courseHistory(admin=false){
+ const list=(state.orders||[]).filter(o=>admin||o.member===user.id);
+ if(!list.length)return "";
+ return '<details class="receipts"><summary>'+tr("Course orders","Malipo ya kozi")+' ('+list.length+')</summary>'+list.map(o=>{
+  const item=(state.sessions||[]).find(s=>s.product===o.product);
+  return '<article><strong>'+esc(item?.series||item?.title||("#"+o.product))+'</strong><p>'+money(o.amount)+' · '+esc(o.status)+'</p><small>'+esc(dt(o.sent))+' · '+esc(o.ref||"—")+'</small></article>';
+ }).join("")+'</details>';
+}
+function productSettings(){
+ const unique=new Map((state.sessions||[]).filter(s=>s.replay&&s.product&&!s.creator_course).map(s=>[s.product,s]));
+ if(!unique.size)return "";
+ return '<details><summary>'+tr("Course prices and descriptions","Bei na maelezo ya kozi")+'</summary>'+Array.from(unique.values(),s=>
+ '<article><h3>'+esc(s.series||s.title)+'</h3>'+(state.market&&!s.price?btn("market:community:"+s.product,tr("Publish to Tech Community","Chapisha kwa Community ya teknolojia"),"wide soft"):"")+form("priceSet",
+ '<input type="hidden" name="pid" value="'+Number(s.product)+'">'+input("amount","TZS","number",s.price||"","required min=1 step=1 max=2147483647")+
+ '<label>'+tr("Public description","Maelezo ya umma")+'<textarea name="details" maxlength="1500">'+esc(s.description)+'</textarea></label>',tr("Save and publish price","Hifadhi na chapisha bei"))+'</article>').join("")+'</details>';
+}
+async function coursePayment(d){
+ const s=currentLesson(), stamp=authEpoch;
+ if(!s?.price||!s.product||s.course_access)return;
+ const ref=state.orders?.find(o=>o.member===user.id&&o.product===s.product&&o.status==="Inasubiri")?.ref;
+ const body=ref?{ref}:{pid:s.product,quote:s.price,first:d.first.trim(),last:d.last.trim(),phone:d.phone.replace(/[ +()-]/g,"").replace(/^0/,"255")};
+ if(!ref&&!/^255[67]\d{8}$/.test(body.phone))return notice(tr("Check phone number","Kagua namba ya simu"));
+ if(!ref&&!confirm((s.series||s.title)+" · "+money(s.price)+" · Snippe?"))return;
+ const token=(await db.auth.getSession()).data.session?.access_token;
+ if(!token||stamp!==authEpoch)return;
+ let ok=false;
+ try{
+  const r=await fetch(endpoint+"?course=1",{method:"POST",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},body:JSON.stringify(body),signal:AbortSignal.timeout(22000)});
+  ok=r.ok;
+ }finally{
+  if(stamp===authEpoch){
+   await sync("read",{},"course");
+   if(!ok)notice(tr("Check payment status before retrying.","Kagua hali ya malipo kabla ya kujaribu tena."));
+  }
+ }
+}
+
 function details() {
   const s = currentLesson();
   if (!s) return btn("replays", tr("Back to recordings", "Rudi kwenye rekodi"));
@@ -549,19 +675,20 @@ function details() {
   const name = s.instructor || list.find((x) => x.instructor)?.instructor;
   const label = unitLabel(s);
   const back = btn("courseBack", "‹ " + tr("Back", "Rudi"), "clear");
-  const can = state.active && (s.video || s.url);
-  const image = s.cover
-    ? '<img alt="" class="poster" data-cover="' + esc(s.cover) + '">'
-    : cover(s.title);
+  const can = (s.course_access ?? state.active) && (s.video || s.url);
+  const image = s.course_cover || s.cover
+    ? '<img alt="" class="poster" data-cover="' + esc(s.course_cover || s.cover) + '">'
+    : publicPoster(s);
   return `<section class="study"><div class="trail">${back}<span>${label} ${s.part || idx + 1} / ${list.length}</span></div>
  <div class="learn"><div class="lessonmain">
- <div class="screenbox">${can && s.video ? '<video playsinline controls preload="metadata"></video>' : image}</div>
+ <div class="screenbox${can && s.video ? "" : " fullPoster"}">${can && s.video ? '<video playsinline controls preload="metadata"></video>' : image}</div>
  <div id="mediaHint" role="status">${can && s.video && p.seconds && !p.done ? tr("Resume at ", "Endelea kuanzia ") + clockTime(p.seconds) : ""}</div>
  ${can && s.video ? playerTools(next) : ""}
  <div class="eyebrow" translate="no">${esc(s.series || tr("Recording", "Rekodi"))}</div>
  <h1 translate="no">${esc(s.title)}</h1>
  ${name ? `<div class="tutor"><b>${esc(Array.from(name)[0])}</b><div><small>${tr("Instructor", "Mkufunzi")}</small><strong translate="no">${esc(name)}</strong></div></div>` : ""}
- ${!can ? btn("pay", "Lipia ili ufungue") : s.video ? "" : '<a class="wide" target="_blank" rel="noopener noreferrer" href="' + esc(s.url) + '">' + tr("Open external video", "Fungua video ya nje") + "</a><small>" + tr("Mark the lesson complete when you return.", "Ukirudi, weka alama kuwa umemaliza.") + "</small>"}
+ ${pricing(s)}${state.market&&s.product&&s.kind!=="community"?btn("market:save:"+s.product+":"+(state.market.saved?.includes(s.product)?"no":"yes"),state.market.saved?.includes(s.product)?tr("Remove bookmark","Ondoa kwenye nilizohifadhi"):tr("Save course","Hifadhi kozi"),"soft"):""}${s.description?"<p>"+esc(s.description)+"</p>":""}
+ ${!can ? checkout(s) : s.video ? "" : '<a class="wide" target="_blank" rel="noopener noreferrer" href="' + esc(s.url) + '">' + tr("Open external video", "Fungua video ya nje") + "</a><small>" + tr("Mark the lesson complete when you return.", "Ukirudi, weka alama kuwa umemaliza.") + "</small>"}
  ${can ? `<div class="learnActions">${btn("complete", p.done ? tr("✓ Completed", "✓ Imekamilika") : tr("Mark complete", "Nimemaliza"), "soft")}${next ? btn("lesson:" + next.id, s.unit === "day" ? tr("Next day →", "Siku ijayo →") : tr("Next part →", "Inayofuata →")) : ""}</div>` : ""}
  </div><article class="chapters"><div class="line"><h2>${tr("Course progress", "Maendeleo ya kozi")}</h2><b id="pct">${pct}%</b></div><progress max="100" value="${pct}"></progress>
  ${list.map((x, i) => btn("lesson:" + x.id, `${x.cover ? '<img alt="" loading="lazy" data-cover="' + esc(x.cover) + '">' : ""}<b>${record(x).done ? "✓" : String(x.part || 1).padStart(2, "0")}</b><span translate="no">${esc(x.title)}<small>${record(x).done ? tr("Completed", "Imekamilika") : i === idx ? tr("Current lesson", "Somo la sasa") : record(x).seconds ? clockTime(record(x).seconds) : label + " " + (x.part || 1)}</small></span>${ic("play-circle")}`, "chapter clear " + (i === idx ? "selected" : ""))).join("")}
@@ -703,8 +830,8 @@ async function player() {
     if (error) throw error;
     if (!v.isConnected) return;
     v.src = data.signedUrl;
-    if (s.cover) {
-      const art = await storeMedia().createSignedUrl(s.cover, 3600);
+    if (s.cover || s.course_cover) {
+      const art = await storeMedia().createSignedUrl(s.cover || s.course_cover, 3600);
       if (art.data && v.isConnected && v.paused) v.poster = art.data.signedUrl;
     }
   } catch {
@@ -728,7 +855,34 @@ function courseList(items, admin = false) {
     .map((x) => session(x, admin))
     .join("");
 }
+function publicPoster(s){
+  return '<div class="deArtwork"><img class="deOriginal" data-public-art="'+Number(s.product||s.id)+'" alt="'+esc(s.series||s.title)+'" hidden>'+cover(s.title)+'</div>';
+}
+async function originalArt(img){
+  const lesson=Number(img.dataset.publicArt);
+  if(!Number.isSafeInteger(lesson)||lesson<1)return;
+  let url;
+  if(PUBLIC_URL==="https://fixture.supabase.co"){
+    if(lesson!==2)return;
+    url="/vibe-cover.jpg";
+  }else{
+    const post=async(path,payload)=>{
+      const res=await fetch(PUBLIC_URL+path,{method:"POST",headers:{apikey:PUBLIC_KEY,"Content-Type":"application/json"},body:JSON.stringify(payload),signal:AbortSignal.timeout(9000),redirect:"error"});
+      if(!res.ok)throw Error("cover");
+      return res.json();
+    };
+    const file=await post("/rest/v1/rpc/de_cover",{lesson});
+    if(!/^[a-f0-9-]{36}\.(jpg|jpeg|webp|png)$/.test(file||""))return;
+    const {signedURL}=await post("/storage/v1/object/sign/de-recordings/"+file,{expiresIn:300});
+    if(!signedURL?.startsWith("/object/sign/de-recordings/"+file+"?"))return;
+    url=PUBLIC_URL+"/storage/v1"+signedURL;
+  }
+  if(!img.isConnected)return;
+  img.onload=()=>{if(img.isConnected){img.hidden=false;img.nextElementSibling?.remove()}};
+  img.src=url;
+}
 async function posters() {
+  main.querySelectorAll("img[data-public-art]").forEach(img=>originalArt(img).catch(()=>{}));
   const imgs = Array.from(main.querySelectorAll("img[data-cover]"));
   if (!imgs.length) return;
   const { data } = await storeMedia().createSignedUrls(
@@ -1168,6 +1322,7 @@ function memberActions(m) {
       (locked
         ? tr("Protected account", "Akaunti iliyolindwa")
         : (m.blocked ? "" : roleButton(m)) +
+          (state.market&&!m.blocked&&state.market.creator_directory?.[m.id]!=="approved"?btn("market:creator_grant:"+m.id,tr("Grant Creator access","Mpe ruhusa za Creator"),"wide soft"):"") +
           (m.admin
             ? ""
             : btn(
@@ -1187,7 +1342,7 @@ function memberActions(m) {
     const action = e.target.closest("button")?.dataset.action;
     if (!action || action === "close") return;
     dialog.close();
-    if (action.startsWith("role:")) return run(action);
+    if (action.startsWith("role:")||action.startsWith("market:creator_grant:")) return run(action);
     if (action === "toggle") {
       if (
         confirm(
@@ -1266,7 +1421,7 @@ function members() {
             "clear memberName",
           ) +
           "<small>" +
-          esc(m.id.slice(0, 8)) +
+          (state.market?.creator_directory?.[m.id]==="approved"?"Creator · ":"")+esc(m.id.slice(0, 8)) +
           " · " +
           (m.admin
             ? t("Msimamizi")
@@ -1364,7 +1519,7 @@ const badge = (x) =>
   "</span>";
 function session(s, admin = false) {
   const url = s.url && /^https:\/\//i.test(s.url) ? s.url : null;
-  return `<article data-item="session" class="course">${s.cover ? '<img class="poster" loading="lazy" alt="" data-cover="' + esc(s.cover) + '">' : cover(s.title)}${s.series ? '<p class="sequence" translate="no">' + esc(s.series) + " · " + unitLabel(s) + " " + s.part + "</p>" : ""}<small>${s.replay ? (en ? "RECORDING" : "REKODI") : Date.parse(s.starts) > Date.now() ? (en ? "UPCOMING" : "KIPINDI KIJACHO") : en ? "SESSION" : "KIPINDI"} · ${dt(s.starts)} EAT</small><h2>${esc(s.title)}</h2>${s.video ? btn("watch:" + s.id, tr("Watch video", "Tazama video")) : url ? '<a class="wide" rel="noopener noreferrer" href="' + esc(url) + '">' + ic("play-circle") + (s.replay ? "Tazama rekodi" : "Fungua kiungo cha kipindi") + "</a>" : btn("pay", "Lipia ili ufungue", "wide soft")}${!admin ? calendarLink(s) : ""}${admin && s.series ? btn("append:" + s.id, "+ " + (s.unit === "day" ? tr("Add day", "Ongeza siku") : tr("Add part", "Ongeza sehemu")), "wide soft") : ""}${admin ? '<div class="cardActions">' + btn("edit:" + s.id, "Hariri", "clear") + btn("remove:" + s.id, "Ondoa", "clear dangerAction") + "</div>" : ""}</article>`;
+  return `<article data-item="session" class="course">${s.cover ? '<img class="poster" loading="lazy" alt="" data-cover="' + esc(s.cover) + '">' : cover(s.title)}${s.series ? '<p class="sequence" translate="no">' + esc(s.series) + " · " + unitLabel(s) + " " + s.part + "</p>" : ""}<small>${s.replay ? (en ? "RECORDING" : "REKODI") : Date.parse(s.starts) > Date.now() ? (en ? "UPCOMING" : "KIPINDI KIJACHO") : en ? "SESSION" : "KIPINDI"} · ${dt(s.starts)} EAT</small><h2>${esc(s.title)}</h2>${s.video ? btn("watch:" + s.id, tr("Watch video", "Tazama video")) : url ? '<a class="wide" rel="noopener noreferrer" href="' + esc(url) + '">' + ic("play-circle") + (s.replay ? "Tazama rekodi" : "Fungua kiungo cha kipindi") + "</a>" : btn("pay", "Lipia ili ufungue", "wide soft")}${!admin ? calendarLink(s) : ""}${admin && !s.creator_course && s.series ? btn("append:" + s.id, "+ " + (s.unit === "day" ? tr("Add day", "Ongeza siku") : tr("Add part", "Ongeza sehemu")), "wide soft") : ""}${admin && !s.creator_course ? '<div class="cardActions">' + btn("edit:" + s.id, "Hariri", "clear") + btn("remove:" + s.id, "Ondoa", "clear dangerAction") + "</div>" : ""}</article>`;
 }
 function countdownLabel(target) {
   const remaining = Math.max(0, Math.ceil((target - Date.now()) / 60000));
@@ -1422,6 +1577,22 @@ function searchMessages(){
   if($("#noChat"))$("#noChat").hidden=!term||bubbles.some(b=>!b.hidden);
 }
 
+function landingFor(snapshot=state){
+  if(snapshot?.me?.admin)return "admin";
+  if(snapshot?.market?.creator?.status==="approved")return "studio";
+  return snapshot?.active?"home":"sessions";
+}
+function visibleScreen(dest,snapshot=state){
+  if(!snapshot?.market||!snapshot?.me)return dest;
+  if(["admin","members","editor"].includes(dest)&&!snapshot.me.admin)return landingFor(snapshot);
+  if(dest==="moderation"&&!snapshot.me.admin&&!snapshot.market.moderator)return landingFor(snapshot);
+  if(["home","chat","alerts"].includes(dest)&&!snapshot.active)return landingFor(snapshot);
+  return dest;
+}
+function communityView(){
+ return !!state?.active&&(["home","chat","alerts","pay"].includes(screen)||
+  screen==="sessions"&&filter!=="replays"||screen==="course"&&currentLesson()?.kind==="community");
+}
 function dashboard() {
   const { me, active, recipient } = state,
     sessions = state.sessions || [],
@@ -1430,7 +1601,7 @@ function dashboard() {
     pending = mine.some((p) => p.status === "Inasubiri");
   const until = me.expires
     ? (en ? "Until " : "Hadi ") + dt(me.expires) + " EAT"
-    : me.admin
+    : me.admin && !state.market
       ? "Msimamizi"
       : "TSh 2,000 kwa mwezi";
   const access = active
@@ -1443,7 +1614,7 @@ function dashboard() {
   const up = sessions
       .filter((s) => !s.replay)
       .sort((a, b) => Date.parse(a.starts) - Date.parse(b.starts)),
-    old = sessions.filter((s) => s.replay);
+    old = sessions.filter((s) => s.replay && (!state.market || (screen==="home"||screen==="sessions"&&filter==="community"?s.kind==="community"&&s.published:screen==="sessions"?s.kind!=="community"&&s.published:true)));
   const now = Date.now();
   const next =
     up
@@ -1465,6 +1636,17 @@ function dashboard() {
     (screen === "admin" ? esc(p.method) : "") +
     "</article>";
   switch (screen) {
+    case "joinCommunity":
+      return '<section class="dePitch"><h1>Digital Elites Community</h1><p>'+tr("Learn with founders and tech professionals. Join live learning, group conversations and calls, plus selected technology courses.","Jifunze na waanzilishi na wataalamu wa teknolojia. Shiriki mafunzo mubashara, mijadala, simu za kundi na kozi teule za teknolojia.")+'</p><strong class="memberPrice">TSh 2,000</strong><p>'+tr("One calendar month. Renew whenever you choose. Purchased courses remain yours.","Mwezi mmoja wa kalenda. Ongeza muda ukiamua. Kozi ulizonunua zinabaki zako.")+'</p>'+btn("pay",tr("Join for TSh 2,000","Jiunge kwa TSh 2,000"))+btn("space:sessions",tr("Back to courses","Rudi kwenye kozi"),"wide soft")+'</section>';
+    case "studio": if(state.market)return creatorStudio();break;
+    case "moderation": return '<h1>'+tr("Chat moderation","Usimamizi wa chat")+'</h1><section id="reviewMessages" aria-live="polite">…</section>';
+    case "student":
+    case "saved":{
+      const mine=old.filter(s=>screen==="saved"?state.market?.saved?.includes(s.product)&&s.published&&s.kind!=="community":s.course_access&&s.kind!=="community");
+      return '<h1>'+ (screen==="saved"?tr("Saved courses","Kozi nilizohifadhi"):tr("My courses","Kozi zangu"))+'</h1>'+
+       (screen==="student"?learningSummary(mine)+courseHistory():"")+
+       '<section class="grid">'+(library(mine)||'<p>'+tr("No courses here yet.","Bado hakuna kozi hapa.")+'</p>')+'</section>'+btn("sessions",tr("Explore courses","Tafuta kozi"),"wide soft");
+    }
     case "alerts":
       return (
         "<h1>Taarifa zako</h1>" +
@@ -1491,7 +1673,7 @@ function dashboard() {
       return (
         `<div class="eyebrow">${en ? "Member dashboard" : "Dashibodi ya mwanachama"}</div><h1>${en ? "Welcome" : "Karibu"}, ${esc(me.name.trim().split(" ")[0])}!</h1>
         ${continueTile(old)}<div class="panels"><article class="passcard ${active ? "valid" : "due"}">` +
-        `<h3>${ic("checkmark-circle-outline")}Uanachama wako</h3><strong class="status">${active ? "Hai" : pending ? "Inasubiri" : me.expires ? "Imeisha" : "Haujaanza"}</strong><p>${until}</p>${active && !me.admin && Date.parse(me.expires) > now ? `<span class="countdown" data-kind="membership" data-countdown="${Date.parse(me.expires)}">${countdownLabel(Date.parse(me.expires))}</span>` : ""}${btn("pay", pending ? tr("Check payment", "Kagua malipo") : active ? "Angalia malipo" : tr("Pay TSh 2,000", "Lipa TSh 2,000"))}</article><article class="next livecard"><h3>${ic("videocam-outline")}${next && Date.parse(next.starts) <= Date.now() ? (en ? "Live session" : "Kipindi cha moja kwa moja") : "Kipindi kijacho"}</h3><h2 translate="${next ? "no" : "yes"}">${next ? esc(next.title) : "Ratiba mpya itaonekana hapa"}</h2><p>${next ? dt(next.starts) + " EAT" : "Unaweza kutafuta rekodi za awali."}</p>${next && Date.parse(next.starts) > now ? `<span class="countdown" data-countdown="${Date.parse(next.starts)}">${countdownLabel(Date.parse(next.starts))}</span>` : ""}${next?.url && /^https:\/\//i.test(next.url) && Date.parse(next.starts) <= Date.now() ? '<a class="wide" rel="noopener noreferrer" href="' + esc(next.url) + '">Fungua kiungo cha kipindi</a>' : btn(next ? "sessions" : "replays", next ? "Angalia ratiba" : "Tazama rekodi")}</article></div>${tile("chat", "chatbubbles-outline", "Gumzo la jamii", "Uliza swali au shiriki kazi yako")}<div class="line"><h2>Masomo ya karibuni</h2>${btn("replays", "Yote →", "clear")}</div><section class="grid">${
+        `<h3>${ic("checkmark-circle-outline")}Uanachama wako</h3><strong class="status">${active ? "Hai" : pending ? "Inasubiri" : me.expires ? "Imeisha" : "Haujaanza"}</strong><p>${until}</p>${active && !me.admin && Date.parse(me.expires) > now ? `<span class="countdown" data-kind="membership" data-countdown="${Date.parse(me.expires)}">${countdownLabel(Date.parse(me.expires))}</span>` : ""}${btn("pay", pending ? tr("Check payment", "Kagua malipo") : active ? "Angalia malipo" : tr("Pay TSh 2,000", "Lipa TSh 2,000"))}</article><article class="next livecard"><h3>${ic("videocam-outline")}${next && Date.parse(next.starts) <= Date.now() ? (en ? "Live session" : "Kipindi cha moja kwa moja") : "Kipindi kijacho"}</h3><h2 translate="${next ? "no" : "yes"}">${next ? esc(next.title) : "Ratiba mpya itaonekana hapa"}</h2><p>${next ? dt(next.starts) + " EAT" : "Unaweza kutafuta rekodi za awali."}</p>${next && Date.parse(next.starts) > now ? `<span class="countdown" data-countdown="${Date.parse(next.starts)}">${countdownLabel(Date.parse(next.starts))}</span>` : ""}${next?.url && /^https:\/\//i.test(next.url) && Date.parse(next.starts) <= Date.now() ? '<a class="wide" rel="noopener noreferrer" href="' + esc(next.url) + '">Fungua kiungo cha kipindi</a>' : btn(next ? "up" : state.market?"communityCourses":"replays", next ? "Angalia ratiba" : "Tazama rekodi")}</article></div>${tile("chat", "chatbubbles-outline", "Gumzo la jamii", "Uliza swali au shiriki kazi yako")}<div class="line"><h2>Masomo ya karibuni</h2>${btn(state.market?"communityCourses":"replays", "Yote →", "clear")}</div><section class="grid">${
           library(old, 3) || "<p>Hakuna rekodi bado.</p>"
         }</section>`
       );
@@ -1499,12 +1681,23 @@ function dashboard() {
       if (me.admin) return members();
       break;
     case "sessions":
+      if(state.market&&(!active||filter==="replays")){
+        const courses=sessions.filter(s=>s.replay&&s.kind!=="community"&&s.published);
+        const owned=courses.filter(s=>s.course_access);
+        return '<section class="learnerIntro"><h1>'+tr("Courses","Kozi")+'</h1><p>'+tr("Choose a course and learn at your own pace.","Chagua kozi na jifunze kwa muda wako.")+'</p></section>'+
+          filters("kozi")+
+          '<section class="grid learnerGrid">'+(library(courses)||'<p>'+tr("No published courses yet.","Bado hakuna kozi zilizochapishwa.")+'</p>')+'</section>'+
+          (owned.length?'<section class="learnerContinue">'+continueTile(owned)+'</section>':"")+
+          (!active?'<section class="deJoin learnerJoin"><div><h2>Digital Elites Community</h2><p>'+tr("Explore our tech community for TSh 2,000 per month.","Zifahamu huduma za jamii ya teknolojia kwa TSh 2,000 kila mwezi.")+'</p></div>'+btn("joinCommunityInfo",tr("Join Community","Jiunge na Community"),"soft")+'</section>':"")+
+          (!state.market.creator?'<footer class="learnerFooter">'+btn("space:studio",tr("Teach on Digital Elites","Fundisha Digital Elites"),"soft")+'</footer>':"");
+      }
       return (
         "<h1>" +
-        (filter === "up" ? "Ratiba ya vipindi" : "Vipindi vilivyopita") +
+        (filter === "up" ? "Ratiba ya vipindi" : filter==="community"?tr("Community courses","Kozi za Community"):tr("Courses","Kozi")) +
         '</h1><p>Saa za Tanzania</p><div class="tabs">' +
-        btn("up", "Ratiba", filter === "up" ? "dark" : "soft") +
-        btn("replays", "Rekodi", filter === "replays" ? "dark" : "soft") +
+        (up.length||!state.market?btn("up", "Ratiba", filter === "up" ? "dark" : "soft"):"") +
+        btn("replays", tr("Courses","Kozi"), filter === "replays" ? "dark" : "soft") +
+        (state.market?btn("communityCourses","Community",filter==="community"?"dark":"soft"):"") +
         "</div>" +
         filters("kipindi kwa mada") +
         '<section class="grid">' +
@@ -1512,7 +1705,7 @@ function dashboard() {
           ? up.map((s) => session(s)).join("")
           : library(old)) ||
           "<article>Hakuna vipindi kwenye sehemu hii bado.</article>") +
-        "</section>"
+        "</section>" + (!active?btn("pay",tr("Join the Community","Jiunge na Community"),"wide soft"):"")
       );
     case "pay": {
       const order = mine.find((x) => x.status === "Inasubiri"),
@@ -1537,7 +1730,7 @@ ${input("payer", tr("First and last name", "Jina la kwanza na la mwisho"), "text
             : tr("Pay TSh 2,000", "Lipa TSh 2,000"),
         "checkout",
       );
-      const body = me.admin
+      const body = me.admin && !state.market
         ? "Una ruhusa za msimamizi."
         : order?.ref
           ? `<article class="pin"><h3>${tr("Check your phone", "Angalia simu yako")}</h3><p>${tr("Approve TSh 2,000 in your network’s PIN prompt. We’ll check automatically.", "Thibitisha TSh 2,000 kwenye ombi la PIN la mtandao wako. Tutakagua malipo kiotomatiki.")}</p><small>${tr("Missed the prompt? Wait for the result before retrying. If charged, do not pay again.", "Ombi limepita? Subiri majibu kabla ya kujaribu tena. Ukikatwa pesa, usilipe tena.")}</small>${btn("check", tr("Check payment status", "Kagua hali ya malipo"))}</article>`
@@ -1566,10 +1759,10 @@ ${input("payer", tr("First and last name", "Jina la kwanza na la mwisho"), "text
                     ) +
                     "</p>"
                   : "") + checkout;
-      return `<h1>${tr("Membership", "Uanachama")}</h1><div class="panels billing"><div><article class="price"><small>${tr("ONE MONTH", "MWEZI MMOJA")}</small><strong>TSh 2,000</strong><span>${tr("No automatic renewal", "Hakuna makato ya moja kwa moja")}</span></article>
-${active && !me.admin ? '<article class="paid">' + tr("Active", "Uanachama hai") + " · " + until + "</article>" : ""}
-${active && !order && !me.admin ? '<details class="renew"><summary>' + tr("Add another month", "Ongeza mwezi mwingine") + "</summary>" + body + "</details>" : body}</div>
-<div><details class="receipts"><summary>Historia ya malipo <span>(${mine.length})</span></summary>${mine.map(list).join("") || "Hujalipa bado."}</details></div></div>`;
+      return `<h1>${tr("Community membership", "Uanachama wa Community")}</h1><p>${tr("Join group calls, discussions and live sessions. Paid courses are sold separately.","Shiriki simu za kundi, mijadala na vipindi vya moja kwa moja. Kozi zenye bei zinauzwa kando.")}</p><div class="panels billing"><div><article class="price"><small>${tr("ONE MONTH", "MWEZI MMOJA")}</small><strong>TSh 2,000</strong><span>${tr("No automatic renewal", "Hakuna makato ya moja kwa moja")}</span></article>
+${active && (!me.admin||state.market) ? '<article class="paid">' + tr("Active", "Uanachama hai") + " · " + until + "</article>" : ""}
+${active && !order && (!me.admin||state.market) ? '<details class="renew"><summary>' + tr("Add another month", "Ongeza mwezi mwingine") + "</summary>" + body + "</details>" : body}</div>
+<div>${courseHistory()}<details class="receipts"><summary>Historia ya malipo <span>(${mine.length})</span></summary>${mine.map(list).join("") || "Hujalipa bado."}</details></div></div>`;
     }
     case "chat":
       return active ? shell(tr) : "<p>Ukishalipia utaweza kuzungumza na wanachama.</p>" + btn("pay",access);
@@ -1588,7 +1781,7 @@ ${active && !order && !me.admin ? '<details class="renew"><summary>' + tr("Add a
         "<p>" +
         esc(user.email) +
         "</p>" +
-        tile("pay", "wallet", access, until) +
+        (!state.market||active?tile("pay", "wallet", access, until):"") +
         (me.admin
           ? tile(
               "admin",
@@ -1617,7 +1810,7 @@ ${active && !order && !me.admin ? '<details class="renew"><summary>' + tr("Add a
           '<div class="eyebrow">' +
           (en ? "Admin dashboard" : "Dashibodi ya msimamizi") +
           "</div>" +
-          stats() + paymentSummary(payments) +
+          stats() + marketAdmin() + payoutPanel() + productSettings() + courseHistory(true) + paymentSummary(payments) +
           '<h2 id="ledger">' +
           (en ? "Pending payments" : "Malipo yanayosubiri") +
           " (" +
@@ -1668,6 +1861,10 @@ function search() {
   $("#nothing").hidden = !items.length || items.some((x) => !x.hidden);
 }
 main.oninput = (e) => {
+  if(e.target.closest('form[data-op="market:withdraw"]')&&e.target.name==="amount"){
+    const n=Number(e.target.value),fee=Math.floor(n*(state.market.withdrawal_rate||0)/100);
+    if($("#withdrawQuote"))$("#withdrawQuote").textContent=Number.isSafeInteger(n)&&n>0?tr("Fee","Makato")+" "+money(fee)+" · "+tr("Net payout","Utapokea")+" "+money(n-fee):"";
+  }
   if (e.target.id === "chatFilter") return searchMessages();
   if (e.target.type === "search") search();
 };
@@ -1717,6 +1914,7 @@ function render() {
   localize(main);
   main.querySelector("nav button.on")?.setAttribute("aria-current", "page");
   if (screen === "editor") updateNumbers();
+  if(screen==="moderation" && state?.market)loadModeration();
   if (screen === "course") player();
   posters().catch(() => {});
 }
@@ -1746,17 +1944,13 @@ function switchLanguage() {
   scrollTo(0, y);
 }
 function draw() {
-  leaveWelcome?.();
-  leaveWelcome = null;
-  if (screen === "welcome" && !state?.me && !user) {
-    stop();
-    leaveWelcome = welcome(main, brand);
-    try {
-      localStorage.setItem("de:intro", "seen");
-    } catch {}
-    scrollTo(0, 0);
-    return;
+  if(screen==="welcome" && !user){
+    stop();main.className="deStore";main.dataset.filter="";
+    main.innerHTML=storefront({items:catalog,id:requested,community:communityPage,brand,btn,tr,esc,ic,filters});
+    scrollTo(0,0);return;
   }
+  if(state?.market&&state.me)screen=visibleScreen(screen);
+  if(state?.market&&screen==="sessions"&&!state.active)filter="replays";
   if (screen === "pay") {
     checkService();
     setTimeout(reconcile, 500);
@@ -1797,20 +1991,26 @@ function draw() {
   }
   const ready = !!state?.me;
   main.className = ready ? "inside" : screen;
-  const menu = [
-    ...tabs,
-    ...(state?.me?.admin ? [["admin", "shield-checkmark", "Admin"]] : []),
-  ];
+  const scoped=!!state?.market;
+  const memberMenu=scoped&&communityView();
+  const menu = scoped ? (memberMenu?[
+    ["home","home","Community"],["communityCourses","play-circle",tr("Courses","Kozi")],
+    ...(state.sessions?.some(s=>!s.replay)?[["up","calendar",tr("Schedule","Ratiba")]]:[]),
+    ["chat","chatbubbles","Chat"],["pay","wallet",tr("Membership","Uanachama")]
+  ]:[]) : [...tabs,...(state?.me?.admin ? [["admin","shield-checkmark","Admin"]] : [])];
+  main.classList.toggle("scoped",scoped);
+  main.classList.toggle("noBottom",scoped&&!menu.length);
   main.innerHTML =
     "<header>" +
     brand +
     (ready
       ? '<div class="row">' +
-        btn(
+        (scoped&&!memberMenu?"":btn(
           "alerts",
           ic("notifications-outline") + '<span class="sr">Taarifa</span>',
           "clear icon",
-        ) +
+        )) +
+        (scoped?btn("me",ic("person-outline")+'<span class="sr">'+tr("Account","Akaunti")+'</span>',"clear icon"):"") +
         btn(
           "refresh",
           ic("refresh") + '<span class="sr">Sasisha</span>',
@@ -1819,23 +2019,23 @@ function draw() {
         "</div>"
       : user
         ? btn("logout", "Toka", "clear")
-        : btn("start", "Mwanzo", "soft")) +
+        : screen === "login" ? '<a class="soft" download href="/download/DigitalElites.apk">'+tr("Android APK","Pakua APK")+'</a>' : btn("start", "Mwanzo", "soft")) +
     "</header>" +
     (ready
-      ? dashboard() +
-        "<nav>" +
+      ? workspaces()+dashboard() +
+        (menu.length?"<nav>" +
         menu
           .map(([k, i, t]) =>
             btn(
               k,
-              ic((k === "pay" ? "card" : i) + "-outline") + t,
-              k === screen || (screen === "course" && k === "sessions")
+              ic((k === "pay" ? "card" : i) + "-outline") + (k==="sessions"?tr("Courses","Kozi"):t),
+              k === screen || (screen === "course" && k === "sessions") || (screen==="sessions"&&((k==="communityCourses"&&filter==="community")||(k==="up"&&filter==="up")))
                 ? "on"
                 : "",
             ),
           )
           .join("") +
-        "</nav>"
+        "</nav>":"")
       : user
         ? form(
             "join",
@@ -1863,7 +2063,19 @@ function draw() {
     messages();
   }
 }
+const refreshTabs=new Set([...tabs.map(([k])=>k),"studio","saved","student","admin","moderation","course","joinCommunity"]);
+function dirtyForm(){
+ return [...main.querySelectorAll("form input, form textarea, form select")].some(field=>{
+  if(field.type==="hidden")return false;
+  if(field.type==="file")return field.files.length>0;
+  if(["radio","checkbox"].includes(field.type))return field.checked!==field.defaultChecked;
+  if(field.tagName==="SELECT")return [...field.options].some(o=>o.defaultSelected)&&[...field.options].some(o=>o.selected!==o.defaultSelected);
+  return field.value!==field.defaultValue;
+ });
+}
 async function checkUpdate() {
+  const stamp=authEpoch;
+  if(!groupChat && dirtyForm())return notice(tr("Save or close your form before refreshing.","Hifadhi au funga fomu kabla ya kusasisha."));
   if (activeTransfer || screen === "editor" || groupChat?.busy())
     return notice(tr("Finish your current action before updating.", "Maliza unachofanya kabla ya kusasisha."));
   if (bundled) {
@@ -1880,7 +2092,7 @@ async function checkUpdate() {
   }catch{
     return notice(tr("Update check failed. Check your connection.","Imeshindikana kukagua toleo. Kagua mtandao."));
   }
-  if(!user || groupChat?.busy())return;
+  if(!user || stamp!==authEpoch || groupChat?.busy())return;
   if(release===DE_BUILD){
     if(groupChat)await groupChat.refresh();
     else await sync();
@@ -1888,8 +2100,10 @@ async function checkUpdate() {
   }
   if(groupChat?.hasDraft() && !confirm(tr("Updating will discard your draft. Continue?","Ujumbe ambao hujatuma utafutwa ukisasisha. Uendelee?")))return;
   if(detachPlayer){detachPlayer();detachPlayer=null;await queue}
-  const tab=tabs.some(([key])=>key===screen)?screen:"home";
-  sessionStorage.setItem("de:update",JSON.stringify({tab,release,id:user.id}));
+  if(!user || stamp!==authEpoch)return;
+  const tab=refreshTabs.has(screen)?screen:"home";
+  const lesson=tab==="course"?currentLesson()?.id:undefined;
+  sessionStorage.setItem("de:update",JSON.stringify({tab,release,lesson,filter,id:user.id}));
   location.replace("/?build="+release);
 }
 async function sync(op = "read", data = {}, dest = screen) {
@@ -1901,9 +2115,36 @@ async function sync(op = "read", data = {}, dest = screen) {
   const current = epoch;
   const next = await rpc(op, data);
   if (current !== epoch) return;
-  const stateBefore = state?.me;
+
   state = next;
-  screen = dest === "home" && next.me?.admin && !stateBefore ? "admin" : dest;
+  if(next.me){
+    if(dest==="admin"&&!next.me.admin)dest="entry";
+    if(dest==="moderation"&&!next.me.admin&&!next.market?.moderator)dest="entry";
+    if(!next.market&&["studio","saved","student","moderation"].includes(dest))dest="entry";
+    if(dest==="course"&&!currentLesson())dest="sessions";
+    if(dest==="chat"&&!next.active)dest=next.market?landingFor(next):"home";
+  }
+  if(next.market&&next.me){dest=visibleScreen(dest,next);if(!next.active&&dest==="sessions")filter="replays";}
+  if (dest === "entry") filter = "replays";
+  screen = dest === "entry" ? "sessions" : dest;
+  if (dest==="entry" && next.me){
+    const pending=intent();
+    sessionStorage.removeItem("de:courseIntent");
+    const item=next.sessions?.find(x=>x.replay && (x.product||x.id)===(pending?.id||requested));
+    if(pending?.action==="joinCommunity"||communityPage)screen=next.active?"home":"pay";
+    else if(pending?.action==="teach"&&next.market)screen="studio";
+    else if(item){
+      originScreen="sessions";chosen=resumable(partsOf(item)).id;screen="course";
+    }
+    else if(next.market){
+      const last=localStorage.getItem("de:workspace:"+user.id);
+      if(["student","saved","studio","home","sessions","admin"].includes(last)&&visibleScreen(last,next)===last&&
+         (last!=="studio"||next.market.creator))screen=last;
+      else screen=landingFor(next);
+    }
+    requested=0;communityPage=false;
+    if(!native && (location.search.includes("course=")||location.search.includes("community=")))history.replaceState({},"","/");
+  }
   render();
 }
 async function init() {
@@ -1929,10 +2170,17 @@ async function init() {
   if (screen === "password" && user) return render();
   if (user) {
     try {
-      const update=JSON.parse(sessionStorage.getItem("de:update")||"null");
+      let update;
+      try{update=JSON.parse(sessionStorage.getItem("de:update")||"null")}catch{}
       sessionStorage.removeItem("de:update");
-      const resume=update?.id===user.id && tabs.some(([key])=>key===update.tab);
-      await sync("read", {}, resume?update.tab:"home");
+      const resume=update?.id===user.id && refreshTabs.has(update.tab)
+        && new URLSearchParams(location.search).get("build")===update.release;
+      if(resume&&["sessions","course"].includes(update.tab)&&["up","community","replays"].includes(update.filter))filter=update.filter;
+      if(resume&&update.tab==="course"){
+        chosen=Number.isSafeInteger(update.lesson)?update.lesson:undefined;
+        originScreen="sessions";
+      }
+      await sync("read", {}, resume?update.tab:"entry");
       if(resume)notice(update.release===DE_BUILD?tr("Update installed.","App imesasishwa."):tr("Refresh again to check the version.","Gusa tena kusasisha toleo."));
       const ok =
         user.user_metadata?.de_terms === version ||
@@ -1947,7 +2195,7 @@ async function init() {
         name?.length >= 2 &&
         name.length <= 60
       )
-        await sync("join", { name, terms: version }, "home");
+        await sync("join", { name, terms: version }, "entry");
     } catch (e) {
       if (e.message?.includes("need_mfa")) return;
       if (/account_blocked|session_revoked|confirm_email|session_changed|removed/.test(e.message || "")) throw e;
@@ -1961,6 +2209,20 @@ async function init() {
   } else render();
 }
 async function act(k, d, el) {
+  if(!user){
+    if(k==="login"&&!d&&requested)sessionStorage.setItem("de:courseIntent",JSON.stringify({id:requested,action:"study"}));
+    if(k==="teach"){
+      sessionStorage.setItem("de:courseIntent",JSON.stringify({action:"teach"}));screen="login";return render();
+    }
+    if(k==="retryCatalog")return boot();
+    if(k==="start"||k==="browse")return goPublic();
+    if(k==="communityInfo")return goPublic(0,true);
+    if(k.startsWith("view:"))return goPublic(Number(k.slice(5)));
+    if(k.startsWith("study:")||k.startsWith("buy:")||k==="joinCommunity"){
+      sessionStorage.setItem("de:courseIntent",JSON.stringify({id:requested,action:k.split(":")[0]}));
+      screen="login";return render();
+    }
+  }
   if (k === "emailCheck") {
     verifyEmail = $("[name=email]")?.value || "";
     screen = "resend";
@@ -1998,6 +2260,9 @@ async function act(k, d, el) {
   if (k.startsWith("end:")) return;
   if (k === "resend") {
     if (!d) return;
+    const remaining = Math.ceil((resendAfter - Date.now()) / 1000);
+    if (remaining > 0) return notice(tr("Try again in " + remaining + " seconds.", "Jaribu tena baada ya sekunde " + remaining + "."));
+    resendAfter = Date.now() + 60000;
     const { error } = await db.auth.resend({
       type: "signup",
       email: d.email.trim(),
@@ -2025,8 +2290,8 @@ async function act(k, d, el) {
         tr("Delete membership?", "Futa uanachama?") +
         "</h2><p>" +
         tr(
-          "This permanently deletes your membership, remaining access, messages and progress. Payments and admin records remain. Other TIDA services are unaffected. Log in within 10 minutes before deleting. Type DELETE.",
-          "Uanachama, muda uliobaki, ujumbe na maendeleo vitafutwa kabisa. Kumbukumbu za malipo na usimamizi zitabaki. Huduma nyingine za TIDA hazitaathirika. Ingia ndani ya dakika 10 kabla ya kufuta. Andika DELETE.",
+          "This permanently deletes your membership, access to purchased courses, messages and progress. Payments and admin records remain. Other TIDA services are unaffected. Log in within 10 minutes before deleting. Type DELETE.",
+          "Uanachama, ufikiaji wa kozi ulizonunua, ujumbe na maendeleo vitafutwa kabisa. Kumbukumbu za malipo na usimamizi zitabaki. Huduma nyingine za TIDA hazitaathirika. Ingia ndani ya dakika 10 kabla ya kufuta. Andika DELETE.",
         ) +
         '</p><input aria-label="DELETE" autocomplete="off">' +
         btn(
@@ -2143,7 +2408,7 @@ async function act(k, d, el) {
     return notice("Nenosiri limebadilishwa.");
   }
   if (k === "start") {
-    if (user && state?.me) screen = "home";
+    if (user && state?.me) {filter="replays";screen="sessions"}
     else screen = "welcome";
     return render();
   }
@@ -2212,8 +2477,38 @@ async function act(k, d, el) {
     return;
   }
   if (k === "refresh") return checkUpdate();
-  if (k === "join") return sync(k, d, "home");
+  if (k === "join") return sync(k, d, "entry");
   if (!state?.me) return;
+  if(state.market&&k.startsWith("space:")){
+    const space=k.slice(6);
+    if(!["home","sessions","student","studio","saved","admin","moderation"].includes(space))return;
+    if(visibleScreen(space)!==space)return;
+    if(space==="sessions")filter="replays";
+    if(space!=="moderation"&&(space!=="studio"||state.market.creator))localStorage.setItem("de:workspace:"+user.id,space);
+    return sync("read",{},space);
+  }
+  if(k==="joinCommunityInfo"&&state.market){screen="joinCommunity";return render();}
+  if(state.market&&k.startsWith("market:"))return marketAction(k,d,el);
+  if(state.market&&["chat","home","alerts","up","communityCourses"].includes(k)&&!state.active){
+    if(k==="home")return sync("read",{},"sessions");
+    return notice(tr("Community membership required.","Huduma hii inahitaji uanachama wa Community."));
+  }
+  if(k.startsWith("previewLesson:")&&state.me.admin){
+    const [,id,i]=k.split(":"), row=state.market?.courses?.find(x=>x.id===id);
+    const stamp=authEpoch;
+    const signed=await storeMedia().createSignedUrl(row.lessons[Number(i)].video,300);
+    if(stamp!==authEpoch)return;
+    if(signed.error)throw signed.error;
+    showDialog('<video controls playsinline style="width:100%" src="'+esc(signed.data.signedUrl)+'"></video>');return;
+  }
+  if(k==="outList"||k==="outSave"||k==="outSend"||k.startsWith("outCheck:"))return outbound(k,d);
+  if(k==="priceSet" && state.me.admin && d){
+    const {error}=await db.rpc("de_course_settings",{pid:Number(d.pid),amount:Number(d.amount),details:d.details});
+    if(error)throw error;
+    await sync("read",{},"admin");
+    return notice(tr("Published","Imechapishwa"));
+  }
+  if(k==="courseBuy"||k==="courseCheck")return coursePayment(d);
   if (k === "charge" || k === "check") {
     const ref = state.payments?.find(
       (p) => p.member === user.id && p.status === "Inasubiri",
@@ -2297,6 +2592,7 @@ async function act(k, d, el) {
       );
       if (latest?.status === "Imethibitishwa" && res.ok) {
         paymentDraft = null;
+        if(state?.market&&state.active&&screen==="pay"){screen="home";render()}
         notice("Malipo yamethibitishwa.");
       } else if (!res.ok)
         notice(
@@ -2408,8 +2704,17 @@ async function act(k, d, el) {
     }
     return;
   }
+  let sourceForEdit;
+  if(state.market && ["append","edit"].includes(op)){
+    if(!state.me.admin)return;
+    const stamp=authEpoch;
+    const response=await db.rpc("de_market",{op:"edit_source",data:{target:id}});
+    if(stamp!==authEpoch)return;
+    if(response.error)throw response.error;
+    sourceForEdit=response.data;
+  }
   if (op === "append" && state.me.admin) {
-    const source = state.sessions.find((x) => x.id === id);
+    const source = sourceForEdit || state.sessions.find((x) => x.id === id);
     const group = state.sessions.filter((x) => keyOf(x) === keyOf(source));
     edit = undefined;
     draft = {
@@ -2423,13 +2728,17 @@ async function act(k, d, el) {
     return render();
   }
   if (k === "new" || op === "edit") {
-    edit = state.sessions?.find((s) => s.id === id);
+    edit = sourceForEdit || state.sessions?.find((s) => s.id === id);
     draft = { ...edit, numbers: [edit?.part || 1], unit: edit?.unit || "part" };
     screen = "editor";
     return render();
   }
+  if(k==="communityCourses"&&state.market){
+    filter="community";
+    return sync("read",{},"sessions");
+  }
   if (["up", "replays", "sessions"].includes(k)) {
-    filter = k === "replays" ? k : "up";
+    filter = k === "up" ? "up" : "replays";
     k = "sessions";
   }
   if (
@@ -2521,78 +2830,58 @@ window.goBack = () => {
     render();
     return true;
   }
+  if(!user&&screen==="login"){screen="welcome";render();return true}
+  if(!user&&screen==="welcome"&&(requested||communityPage)){goPublic();return true}
   if (screen === "welcome" || screen === "home" || state?.join) return false;
-  screen = user ? (screen === "editor" ? "admin" : "home") : "welcome";
+  screen = user ? (screen === "editor" ? "admin" : state?.market?"sessions":"home") : "welcome";
   render();
   return true;
 };
 setInterval(() => {
   if (!document.hidden && $("#messages") && !busy) {
-    if (!state.me.admin && Date.parse(state.me.expires) <= Date.now()) {
-      state.active = false;
-      state.sessions = [];
-      render();
-    } else messages();
+    expirePaid();
+    if (state?.active) messages();
   }
 }, 15000);
 let paymentDraft = null;
 let verifying = false,
   lastPoll = 0;
 async function reconcile() {
-  if (
-    document.hidden ||
-    busy ||
-    verifying ||
-    screen !== "pay" ||
-    !user ||
-    Date.now() - lastPoll < 14000
-  )
-    return;
-  const p = state?.payments?.find(
-    (x) => x.member === user.id && x.status === "Inasubiri",
-  );
-  if (!p?.ref) return;
-  const stamp = epoch;
-  verifying = true;
-  lastPoll = Date.now();
-  try {
-    const session = (await db.auth.getSession()).data.session;
-    if (!session || session.user.id !== p.member) return;
-    const res = await fetch(endpoint, {
-      method: "POST",
-      signal: AbortSignal.timeout(25000),
-      headers: {
-        Authorization: "Bearer " + session.access_token,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({ ref: p.ref }),
-    });
-    if (res.ok && (await res.json()).status === "Inasubiri") return;
-  } catch {
-  } finally {
-    verifying = false;
-  }
-  if (stamp !== epoch || busy || screen !== "pay") return;
-  try {
-    const current = await rpc();
-    if (
-      stamp === epoch &&
-      !busy &&
-      screen === "pay" &&
-      current.payments?.some((x) => x.ref === p.ref && x.status !== "Inasubiri")
-    ) {
-      state = current;
-      render();
-      if (
-        current.payments.some(
-          (x) => x.ref === p.ref && x.status === "Imethibitishwa",
-        )
-      ) {
-        paymentDraft = null;
-        notice("Malipo yamethibitishwa.");
-      }
-    }
-  } catch {}
+  const tab=screen, course=tab==="course";
+  if(document.hidden || busy || verifying || (!course && tab!=="pay") ||
+    !user || Date.now()-lastPoll<14000)return;
+  const field=course?"orders":"payments";
+  const product=course?currentLesson()?.product:null;
+  const p=state?.[field]?.find(x=>x.member===user.id && x.status==="Inasubiri" &&
+    (!course || (product && x.product===product)));
+  if(!p?.ref)return;
+  const stamp=epoch, auth=authEpoch;
+  const same=()=>stamp===epoch && auth===authEpoch && user?.id===p.member && screen===tab && !busy;
+  verifying=true;
+  lastPoll=Date.now();
+  try{
+    const session=(await db.auth.getSession()).data.session;
+    if(!same() || session?.user.id!==p.member)return;
+    try{
+      const res=await fetch(endpoint+(course?"?course=1":""),{
+        method:"POST",signal:AbortSignal.timeout(25000),
+        headers:{Authorization:"Bearer "+session.access_token,"Content-Type":"application/json"},
+        body:JSON.stringify({ref:p.ref})
+      });
+      if(res.ok && (await res.json()).status==="Inasubiri")return;
+    }catch { /* A verified webhook may have settled the order independently. */ }
+    if(!same())return;
+    const current=await rpc();
+    if(!same())return;
+    const order=current[field]?.find(x=>x.member===p.member && x.ref===p.ref && (!course||x.product===product));
+    if(!order||order.status==="Inasubiri")return;
+    state=current;render();
+    if(order.status==="Imethibitishwa"){
+      if(!course)paymentDraft=null;
+      notice(tr("Payment confirmed.","Malipo yamethibitishwa."));
+    }else notice(tr("Payment was not completed.","Malipo hayakukamilika."));
+  }catch(e){if(/session_revoked|account_blocked|confirm_email/.test(e.message||""))fail(e)}
+  finally{verifying=false}
 }
 setInterval(reconcile, 15000);
 document.addEventListener("visibilitychange", reconcile);
@@ -2652,12 +2941,13 @@ async function ensureClient() {
   });
 }
 async function boot() {
+  communityPage=new URLSearchParams(location.search).has("community");
   let stored = false;
   try {
     stored = !!sessionStore.getItem(
       "sb-" + new URL(PUBLIC_URL).hostname.split(".")[0] + "-auth-token",
     );
-    if (localStorage.getItem("de:intro")) screen = "login";
+
   } catch {
     stored = true;
   }
@@ -2673,6 +2963,248 @@ async function boot() {
       render();
       fail(e);
     }
-  } else render();
+  } else {
+    if (screen==="welcome" && !PUBLIC_URL.includes("fixture.")){
+      try {
+        const response=await fetch(PUBLIC_URL+"/rest/v1/rpc/de_catalog",{method:"POST",headers:{apikey:PUBLIC_KEY,"Content-Type":"application/json"},body:"{}",cache:"no-store",signal:AbortSignal.timeout(6000)});
+        if(!response.ok)throw Error();
+        const rows=await response.json();
+        if(!Array.isArray(rows))throw Error();
+        catalog=rows;
+      } catch {
+        catalog=[];
+        main.innerHTML=brand+btn("retryCatalog",tr("Retry courses","Jaribu tena kupakia kozi"))+btn("login",tr("Sign in","Ingia"));
+        return;
+      }
+    }
+    render();
+  }
 }
 boot();
+
+function payoutOwner(){
+  return state?.me?.admin && state.members?.some(m=>m.id===user?.id && m.owner);
+}
+function payoutPanel(){
+  return payoutOwner() ? '<details><summary>Snippe · Payout</summary><p>'+
+    tr("Owner only. Sign in with 2FA within 10 minutes. Only preapproved destinations are allowed.",
+       "Kwa mmiliki pekee. Ingia kwa 2FA ndani ya dakika 10. Tumia akaunti iliyoidhinishwa tu.")+
+    '</p>'+btn("outList",tr("Owner settings & payouts","Mipangilio ya Owner na Payout"),"wide soft")+
+    '<div id="outLedger" aria-live="polite"></div></details>' : "";
+}
+async function outbound(k,d){
+  const panel=$("#outLedger"),actor=user?.id,stamp=authEpoch;
+  if(!panel||!payoutOwner())return;
+  let payload={op:"list"};
+  if(k==="outSave"){
+    const limit=Number(d.limit);
+    if(!confirm(tr("Set the combined 24-hour payout limit to ","Weka kikomo cha simu na benki kwa saa 24 kuwa ")+money(limit)+"?"))return;
+    payload={op:"save",limit,revision:Number(d.revision)};
+  }else if(k==="outSend"){
+    const amount=Number(d.amount),id=d.id,channel=d.bank.trim()?"bank":"mobile";
+    if(!confirm([tr("Send via Snippe? Fees may apply.","Tuma kupitia Snippe? Ada zinaweza kutozwa."),
+      money(amount),d.name,d.bank||tr("Mobile money","Simu"),d.account].join("\n")))return;
+    payload={op:"send",channel,id,confirm:id,amount,bank:d.bank.trim(),account:d.account.trim(),name:d.name.trim()};
+  }else if(k.startsWith("outCheck:"))payload={op:"check",id:k.slice(9)};
+  const same=()=>panel.isConnected && user?.id===actor && stamp===authEpoch && payoutOwner();
+  panel.textContent=tr("Checking…","Inakagua…");
+  try{
+    const s=(await db.auth.getSession()).data.session;
+    if(!same()||s?.user.id!==actor)return;
+    const call=async body=>{
+      const r=await fetch("/api/payout",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+s.access_token},
+        signal:AbortSignal.timeout(35000),body:JSON.stringify(body)});
+      if(!r.ok)throw Error(String(r.status));
+      return r.json();
+    };
+    if(["send","check"].includes(payload.op))await call(payload);
+    const settings=await call(payload.op==="save"?payload:{op:"settings"});
+    if(!same())return;
+    const rows=await call({op:"list"});
+    if(!same())return;
+    const labels={review:tr("Verify with Snippe before any retry","Hakiki na Snippe kabla ya kujaribu tena"),
+      pending:tr("Pending","Inasubiri"),completed:tr("Completed","Imekamilika"),failed:tr("Failed","Imeshindikana")};
+    const {limit,revision,remaining,mobile,bank}=settings;
+    if(![limit,revision,remaining].every(x=>Number.isSafeInteger(x)&&x>=0))throw Error();
+    panel.innerHTML='<article><h3>'+tr("Owner settings","Mipangilio ya Owner")+'</h3>'+
+      '<form data-op="outSave"><label>'+tr("Mobile + bank · rolling 24 hours (TZS)","Simu na benki · saa 24 zilizopita (TSh)")+
+      '<input type="number" inputmode="numeric" name="limit" required min="0" step="1" max="2147483647" value="'+limit+'"></label>'+
+      '<input type="hidden" name="revision" value="'+revision+'">'+
+      '<small>'+tr("Zero stops new payouts. Provider fees excluded.","Sifuri husimamisha maombi mapya. Ada hazihesabiwi.")+'</small>'+
+      '<button type="submit" class="wide soft">'+tr("Save limit","Hifadhi kikomo")+'</button></form>'+
+      '<p>'+tr("Remaining","Kiasi kilichobaki")+' · '+money(remaining)+'</p>'+
+      (!mobile||!bank?'<small>'+tr("Configuration incomplete","Mipangilio haijakamilika")+' · '+[!mobile&&tr("Mobile","Simu"),!bank&&tr("Bank","Benki")].filter(Boolean).join(", ")+'</small>':"")+'</article>';
+    if(payload.op==="save")notice(tr("Limit saved","Kikomo kimehifadhiwa"));
+    panel.innerHTML+=rows.map(r=>'<article><b>'+money(r.amount)+'</b> · '+esc(r.channel)+' ••••'+esc(r.suffix)+
+      '<p>'+esc(labels[r.status])+'</p><small style="overflow-wrap:anywhere">'+dt(r.created_at)+' EAT · '+esc(r.ref||r.request_id)+'</small>'+
+      (r.status==="pending"?btn("outCheck:"+esc(r.request_id),tr("Check status","Kagua hali")):"")+'</article>').join("")||
+      '<p>'+tr("No payouts yet.","Bado hakuna fedha zilizotumwa.")+'</p>';
+    if(!remaining||(!mobile&&!bank)||rows.some(r=>["pending","review"].includes(r.status)))return;
+    const field=(name,label,attrs="")=>'<label>'+label+'<input name="'+name+'" '+attrs+'></label>';
+    panel.innerHTML+='<form data-op="outSend" autocomplete="off">'+
+      '<input type="hidden" name="id" value="'+crypto.randomUUID()+'">'+
+      field("name",tr("Approved recipient","Jina la mpokeaji"),"required")+
+      field("bank",tr("Bank code · leave blank for mobile","Kodi ya benki · acha wazi kwa simu"))+
+      field("account",tr("Phone (255…) or account number","Simu (255…) au namba ya akaunti"),'inputmode="numeric" required pattern="[0-9]+"')+
+      field("amount",tr("Amount (TZS)","Kiasi (TSh)"),'type="number" min="1" step="1" max="'+remaining+'" required')+
+      '<button class="wide" type="submit">'+tr("Review payout","Hakiki kabla ya kutuma")+'</button></form>';
+  }catch(e){
+    if(same())panel.textContent=e.message==="503"?tr("Payouts are disabled.","Huduma ya kutoa fedha haijawashwa."):
+      e.message==="400"?tr("Check destination and amount.","Kagua mpokeaji na kiasi."):
+      tr("Sign in again with 2FA and check payout history. Do not resend an uncertain payment.",
+         "Ingia tena kwa 2FA na ukague historia. Usitume tena bila kuthibitisha hali ya ombi.");
+  }
+}
+
+// Personal workspaces never replace server authorization.
+function workspaces(){
+ const w=state.market;
+ if(!w||!["sessions","student","saved","studio","home","admin","members","editor","me","moderation","joinCommunity"].includes(screen))return "";
+ const creator=!!w.creator,admin=!!state.me.admin,member=!!state.active;
+ const options=[["sessions",tr("Courses","Kozi")],["student",tr("My courses","Kozi zangu")],
+   ["saved",tr("Saved","Hifadhi")]];
+ if(creator||screen==="studio")options.push(["studio",w.creator?.status==="approved"?"Creator Studio":tr("Teaching","Ufundishaji")]);
+ if(member)options.push(["home","Community"]);
+ if(w.moderator||admin)options.push(["moderation",tr("Moderate","Usimamizi wa chat")]);
+ if(admin)options.push(["admin",w.owner?"Owner":"Admin"]);
+ return '<div class="workspaces scopedSpaces" role="group" aria-label="Digital Elites">'+options.map(([k,label])=>btn("space:"+k,label,k===screen?"dark":"soft")).join("")+'</div>';
+}
+function statusText(status){
+ return ({approved:tr("Approved","Imeidhinishwa"),pending:tr("Pending review","Inasubiri ukaguzi"),rejected:tr("Rejected","Imekataliwa")})[status]||"";
+}
+function reviewButtons(op,id){
+ return '<div class="workspaces">'+btn("market:"+op+":"+id+":approved",tr("Approve","Idhinisha"),"soft")+
+ btn("market:"+op+":"+id+":rejected",tr("Reject","Kataa"),"clear danger")+'</div>';
+}
+function creatorStudio(){
+ const w=state.market,a=w.creator;
+ const title='<h1>Creator Studio</h1>';
+ if(a?.status!=="approved")return title+'<article class="marketBox"><h2>'+tr("Teach on Digital Elites","Fundisha kupitia Digital Elites")+'</h2><p>'+
+ tr("Applying is free. No Community subscription required.","Kuomba ni bure. Huhitaji kulipia Community.")+'</p>'+
+ (a?'<strong>'+statusText(a.status)+'</strong><p>'+esc(a.feedback)+'</p>':'')+
+ (a?.status==="pending"?"":form("market:apply",'<label>'+tr("Your experience and teaching topics","Uzoefu na mada utakazofundisha")+
+ '<textarea name="bio" required minlength="10" maxlength="600">'+esc(a?.bio)+'</textarea></label>',tr("Apply","Tuma ombi")))+'</article>';
+ const owned=(w.courses||[]).filter(x=>x.author===user.id);
+ return title+'<section class="marketStats">'+[[tr("Sales","Mauzo"),w.sales],[tr("Earnings","Mapato"),money(w.earned)],[tr("Available","Salio"),money(w.available)]].map(([l,v])=>'<article><small>'+l+'</small><strong>'+v+'</strong></article>').join("")+'</section>'+
+ '<p>'+tr("Platform commission on new orders","Commission ya platform kwa oda mpya")+' · '+w.rate+'%</p>'+
+ '<details class="marketBox"><summary>'+tr("Submit a course","Wasilisha kozi")+'</summary>'+
+ form("market:submit",'<input type="hidden" name="id" value="'+crypto.randomUUID()+'">'+
+ input("title",tr("Course title","Jina la kozi"),"text","","required minlength=3 maxlength=90")+
+ input("category",tr("Category","Kundi"),"text","","required minlength=2 maxlength=60")+
+ '<label>'+tr("Description","Maelezo")+'<textarea name="description" required minlength="10" maxlength="1500"></textarea></label>'+
+ input("price",tr("Price in TZS · 0 for free","Bei TSh · 0 kwa kozi ya bure"),"number","","required min=0 max=2147483647")+
+ '<label>'+tr("Course cover","Picha ya kozi")+'<input required type="file" name="art" accept="image/png,image/jpeg,image/webp"></label>'+
+ '<label>'+tr("Lessons in order · 1–30 MP4 or WebM files","Masomo kwa mpangilio · video 1–30 za MP4 au WebM")+
+ '<input type="file" name="videos" accept="video/mp4,video/webm" required multiple></label>'+
+ '<label>'+tr("One lesson title per line, in file order","Jina la kila somo kwenye mstari wake kwa mpangilio wa faili")+
+ '<textarea required name="titles"></textarea></label><small>50 MiB / '+tr("file","faili")+'</small><p role="status"></p>',tr("Send for review","Tuma kwa ukaguzi"))+'</details>'+
+ '<h2>'+tr("My submissions","Kozi nilizowasilisha")+'</h2>'+
+ (owned.map(x=>'<article><b>'+esc(x.title)+'</b><p>'+statusText(x.status)+' · '+money(x.price)+'</p>'+esc(x.feedback)+'</article>').join("")||'<p>'+tr("No courses submitted yet.","Bado hujatuma kozi.")+'</p>')+
+ '<article class="marketBox"><h2>'+tr("Withdrawal requests","Maombi ya kutoa fedha")+'</h2>'+
+ (w.minimum?'<p>'+tr("Minimum","Kiwango cha chini")+' · '+money(w.minimum)+' · '+tr("Withdrawal fee","Makato ya withdrawal")+' '+w.withdrawal_rate+'%</p>':'<p>'+tr("Waiting for withdrawal settings.","Inasubiri mipangilio ya withdrawal.")+'</p>')+
+ (w.minimum&&w.available>=w.minimum&&!(w.requests||[]).some(x=>x.mine&&x.status==="pending")?
+ form("market:withdraw",'<input type="hidden" name="revision" value="'+w.revision+'">'+input("amount",tr("Amount from balance","Kiasi kutoka kwenye salio"),"number","","required min="+w.minimum+" max="+w.available)+'<p id="withdrawQuote" role="status">'+tr("Enter amount to see net payout.","Weka kiasi uone utakachopokea.")+'</p>',tr("Request review","Omba ukaguzi")):"")+
+ (w.requests||[]).filter(x=>x.mine).map(x=>'<p>'+dt(x.created)+' · '+money(x.amount)+' · '+tr("Fee","Makato")+' '+money(x.fee)+' · '+tr("Net","Utapokea")+' '+money(x.net)+' · '+statusText(x.status)+'</p>').join("")+
+ '<small>'+tr("Approval reserves funds. Transfer is separate.","Idhini hutenga fedha. Uhamisho hufanyika kando.")+'</small></article>';
+}
+function marketAdmin(){
+ const w=state.market;if(!w)return "";
+ const people=w.applications||[],pending=(w.courses||[]).filter(x=>x.status==="pending"&&x.author!==user.id);
+ const queue=people.map(x=>'<article><b>'+esc(x.name)+'</b><p>'+esc(x.bio)+'</p>'+reviewButtons("creator_review",x.id)+'</article>').join("")+
+ pending.map(x=>'<article><b>'+esc(x.title)+'</b><p>'+esc(x.name)+' · '+esc(x.category)+' · '+money(x.price)+'</p><p>'+esc(x.description)+'</p>'+
+ '<img class="poster" data-cover="'+esc(x.art)+'" alt="'+esc(x.title)+'">'+x.lessons.map((l,i)=>btn("previewLesson:"+x.id+":"+i,esc(l.title),"wide soft")).join("")+
+ reviewButtons("course_review",x.id)+'</article>').join("");
+ return '<details class="marketBox"><summary>'+tr("Creator & course review","Ukaguzi wa waandishi na kozi")+' · '+(people.length+pending.length)+'</summary>'+
+ (queue||'<p>'+tr("Nothing to review.","Hakuna ombi jipya.")+'</p>')+'</details>'+
+ '<details class="marketBox"><summary>'+tr("Withdrawal settings","Mipangilio ya withdrawal")+'</summary><p>'+tr("Applies to future requests only. Requires 2FA.","Inahusu maombi mapya pekee. Inahitaji 2FA.")+'</p>'+
+ form("market:withdraw_rules",'<input type="hidden" name="revision" value="'+w.revision+'">'+input("minimum",tr("Minimum withdrawal (TZS)","Kiasi cha chini (TSh)"),"number",w.minimum||"","required min=1 max=2147483647")+
+ input("withdrawal_rate",tr("Withdrawal fee (%)","Makato ya withdrawal (%)"),"number",w.withdrawal_rate,"required min=0 max=99 step=1"),tr("Save settings","Hifadhi mipangilio"))+'</details>'+
+ (w.owner?'<details class="marketBox"><summary>'+tr("Owner · Marketplace","Owner · Soko la kozi")+'</summary><p>'+tr("Platform share","Sehemu ya platform")+' · '+money(w.income)+'</p>'+
+ form("market:rules",'<input type="hidden" name="revision" value="'+w.revision+'">'+input("rate","Commission %","number",w.rate,"required min=0 max=100")+
+ input("minimum",tr("Minimum withdrawal · TZS","Kiwango cha chini · TSh"),"number",w.minimum||"","required min=1 max=2147483647"),tr("Save for future orders","Hifadhi kwa oda zijazo"))+
+ '<h3>'+tr("Withdrawal review","Ukaguzi wa maombi ya fedha")+'</h3>'+
+ (w.requests||[]).map(r=>'<article>'+esc(r.name)+' · '+money(r.amount)+' · '+tr("Fee","Makato")+' '+money(r.fee)+' · '+tr("Net","Utapokea")+' '+money(r.net)+' · '+statusText(r.status)+(r.status==="pending"&&!r.mine?reviewButtons("withdraw_review",r.id):"")+'</article>').join("")+
+ '<h3>'+tr("Chat moderators","Wasimamizi wa chat")+'</h3>'+
+ (state.members||[]).filter(m=>!m.admin&&!m.blocked).map(m=>btn('market:moderator:'+m.id+':'+(w.mods?.includes(m.id)?'remove':'add'),esc(m.name)+' · '+(w.mods?.includes(m.id)?tr('Remove role','Ondoa jukumu'):tr('Appoint','Teua')),'wide soft')).join("")+'</details>':"");
+}
+// File objects are scoped to this form and session. Do not persist private object paths.
+const stagedUploads=new WeakMap();
+async function marketAction(k,d,el){
+ const stamp=authEpoch,actor=user.id,back=screen;
+ const valid=()=>stamp===authEpoch&&user?.id===actor;
+ const call=async(op,data)=>{
+  if(!valid())throw Error("session_changed");
+  const r=await db.rpc("de_market",{op,data});
+  if(!valid())throw Error("session_changed");
+  if(r.error)throw r.error;
+  return r.data;
+ };
+ const [,op,target,decision]=k.split(":");
+ let data=d||{target,decision};
+ if(op==="submit"){
+  const files=Array.from(el.elements.videos.files),titles=d.titles.trim().split(/\r?\n/).map(x=>x.trim());
+  const mime={"image/jpeg":"jpg","image/png":"png","image/webp":"webp","video/mp4":"mp4","video/webm":"webm"};
+  if(!files.length||files.length>30||titles.length!==files.length||titles.some(x=>x.length<3||x.length>110)||
+    [d.art,...files].some((f,i)=>!f.size||f.size>52428800||!mime[f.type]||!f.type.startsWith(i?"video/":"image/")))
+    return notice(tr("Check titles, file types and 50 MiB limit.","Kagua majina, aina na ukubwa wa faili hadi 50 MiB."));
+  const status=el.querySelector('[role="status"]');
+  const upload=async(f,i)=>{
+   el.querySelector('[role="status"]').textContent=tr("Uploading","Inapakia")+" "+i+" / "+(files.length+1);
+   if(!valid()||!el.isConnected)throw Error("session_changed");
+   const previous=stagedUploads.get(f);
+   let file;
+   if(previous?.stamp===stamp&&previous.actor===actor&&previous.form===el){
+    const check=await call("asset_status",{target:previous.file});
+    if(check==="ready")return previous.file;
+    if(check==="retry")file=previous.file;
+   }
+   if(!file)file=await call("asset",{ext:mime[f.type]});
+   stagedUploads.set(f,{file,actor,form:el,stamp});
+   const {error}=await storeMedia().upload(file,f,{contentType:f.type,upsert:false});
+   if(error)throw error;
+   return file;
+  };
+  const inputs=Array.from(el.elements);
+  inputs.forEach(x=>x.disabled=true);
+  try{
+  data={id:d.id,title:d.title,category:d.category,description:d.description,price:Number(d.price),art:await upload(el.elements.art.files[0],1),lessons:[]};
+  for(const [i,file] of files.entries())data.lessons.push({title:titles[i],video:await upload(file,i+2)});
+  await call("submit",data);
+  if(valid())await sync("read",{},back);
+  if(valid())notice(tr("Submitted for review.","Imetumwa kwa ukaguzi."));
+  }catch(e){
+   if(valid()&&el.isConnected)status.textContent=tr("Submission not confirmed. Retry here to reuse uploaded files.","Uwasilishaji haujathibitishwa. Jaribu tena hapa kuendelea na faili zilizopakiwa.");
+   throw e;
+  }finally{inputs.forEach(x=>x.disabled=false)}
+  return;
+ }else if(op==="save")data.saved=decision==="yes";
+ else if(op.endsWith("_review")||["rules","withdraw_rules","creator_grant","moderator","withdraw","community","moderate"].includes(op)){
+  if(decision==="rejected"){
+   data.feedback=prompt(tr("Reason for rejection","Sababu ya kukataa"))?.trim();
+   if(!data.feedback||data.feedback.length<3)return;
+  }
+  const quote=op==="withdraw"?money(data.amount)+" · "+tr("Net payout","Utapokea")+" "+money(Number(data.amount)-Math.floor(Number(data.amount)*(state.market.withdrawal_rate||0)/100)):"";
+  const label=op==="creator_grant"?tr("Grant Creator access to this registered user?","Mpe mtumiaji huyu ruhusa za Creator?"):tr("Confirm this action?","Thibitisha hatua hii?");
+  if(!confirm(label+" "+(quote||decision||op)))return;
+ }
+ try{await call(op,data)}catch(e){
+  if(valid()&&["rules","withdraw_rules","withdraw"].includes(op)&&e.message==="stale"){
+   await sync("read",{},back);
+   return notice(tr("Settings changed. Review the new amounts before submitting.","Mipangilio imebadilika. Hakiki kiasi kipya kabla ya kuwasilisha."));
+  }
+  throw e;
+ }
+ if(valid())await sync("read",{},back);
+ if(valid())notice(tr("Saved","Imehifadhiwa"));
+}
+
+async function loadModeration(){
+ const node=$("#reviewMessages"),stamp=authEpoch;
+ try{
+  const {data,error}=await db.rpc("de_market",{op:"messages"});
+  if(!node?.isConnected||stamp!==authEpoch)return;
+  if(error)throw error;
+  node.innerHTML=data.map(row=>'<article><strong>'+esc(row.name)+'</strong><small> · '+dt(row.sent)+'</small><p>'+esc(row.body||row.filename)+'</p>'+
+    esc(row.choices?.join(" · "))+btn("market:moderate:"+row.id,tr("Remove message","Ondoa ujumbe"),"clear danger")+'</article>').join("")||tr("No messages","Hakuna ujumbe");
+ }catch{if(node?.isConnected)node.textContent=tr("Could not load messages.","Ujumbe haukupatikana.")}
+}

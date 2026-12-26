@@ -14,6 +14,7 @@ def respond(route):
         token=enc({"alg":"HS256"})+"."+enc({"exp":int(time.time())+3600,"aal":"aal1"})+".YWJj"
         v=dict(access_token=token,refresh_token="test",token_type="bearer",expires_in=3600,user=user)
     elif "/cp_messages" in url:v=msg[::-1]
+    elif "/cp_active" in url:v=True
     elif "/cp_app" in url:v=dict(me=dict(name="Juma",admin=False,expires="2099-01-01"),active=True,sessions=[],payments=[])
     elif "/de_chat" in url:
         op=r.post_data_json["op"];d=r.post_data_json["data"];p=d.get("peer");ops.append(op)
@@ -49,6 +50,7 @@ def page(w,android=False):
     t.route_web_socket("**/*",lambda ws:None)
     t.add_init_script("localStorage.setItem('de:intro','seen')")
     t.goto("https://digital-elites.vercel.app/")
+    t.click("[data-action=login]")
     t.fill("[name=email]","test@example.org");t.fill("[name=password]","testpass")
     t.locator("form button:not([type])").first.click()
     t.locator("nav [data-action=chat]").click()
@@ -140,7 +142,16 @@ with sync_playwright() as pw:
             for t in [a,c]:t.wait_for_function("document.querySelector('.participants div:nth-child(2) small')?.textContent.includes('Live')",timeout=30000)
             print("PASS peer-to-peer media connection")
         else:
-            c.wait_for_function("document.querySelector('.participants div:nth-child(2) small')?.textContent.includes('Live') || document.querySelector('.participants div:nth-child(2) small')?.textContent.includes('No media route')",timeout=25000)
+            # Either peer can be the offerer. Only that side detects empty ICE directly.
+            import time
+            end=time.monotonic()+55
+            while True:
+                labels=[p.locator('.participants div:nth-child(2) small').text_content() for p in (a,c)]
+                if all("Live" in label for label in labels):break
+                if any("No media route" in label for label in labels) and all(
+                    "Waiting for peer" in label or "No media route" in label for label in labels):break
+                assert time.monotonic()<end,labels
+                time.sleep(.2)
             print("Testing room controls only. Live media not asserted.")
         a.click("#mute");assert a.inner_text("#mute")=="Unmute"
         a.click("#camera");a.wait_for_function("document.querySelector('#camera').textContent==='Camera on'")
@@ -151,4 +162,4 @@ with sync_playwright() as pw:
         a.click("#hang");c.click("#hang")
         assert not errors,errors
         print("PASS group controls and cleanup; errors:",errors)
-    finally: print(ops[-22:],errors, [v["sdp"].count("a=candidate") for dic in signal.values() for v in dic.values()],a.locator("#room").inner_text(), c.locator("#room").inner_text(),flush=True)
+    finally: print(ops[-22:],errors, [v["sdp"].count("a=candidate") for dic in signal.values() for v in dic.values()],a.locator("#room").count(), c.locator("#room").count(),flush=True)

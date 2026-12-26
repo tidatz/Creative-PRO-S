@@ -1650,7 +1650,7 @@ dialog video {
   width: 100%;
   display: block;
   aspect-ratio: 16/9;
-  object-fit: cover;
+  object-fit: contain;
   border-radius: 14px;
   background: #121212;
   margin-bottom: 12px;
@@ -1905,7 +1905,7 @@ dialog button:disabled {
 .chapter img {
   width: 58px;
   height: 44px;
-  object-fit: cover;
+  object-fit: contain;
   border-radius: 7px;
 }
 .openCourse {
@@ -2251,7 +2251,7 @@ article > :last-child, .course > :last-child {
   aspect-ratio: 16 / 9;
   margin: 0 0 5px;
   border-radius: 12px;
-  object-fit: cover;
+  object-fit: contain;
   background-color: #211a16;
 }
 .inside .course h2,
@@ -2620,3 +2620,121 @@ button:disabled { opacity: .55; cursor: not-allowed; }
 #room.sharing #screen,#room #mute[aria-pressed=true]{background:#a03027;color:white}
 #room .callTools{position:sticky;bottom:0;background:#232329;padding-block:5px;margin:0}
 #room .callTools button{flex:1;min-width:78px;font-size:13px;line-height:1.15;white-space:normal}
+
+/* Public course directory */
+.deStore {max-width:1140px;padding-bottom:4rem}
+.deStore header {gap:10px;flex-wrap:wrap;border-bottom:1px solid var(--line);margin-bottom:18px}
+.deStore header .brand{margin-right:auto}
+.deStore .lang{position:static;margin:0}
+.deStore h1{font-size:clamp(2rem,5vw,3.5rem);line-height:1.08;letter-spacing:-.045em;margin:10px 0 20px}
+.deStore small{color:#ff9b46;font-weight:740;letter-spacing:.1em;text-transform:uppercase}
+.deStore .deIntro{padding:22px 0 12px}
+.deStore .search{max-width:620px}
+.deList,.deDetail,.deCard:not([hidden]){display:grid;gap:24px}
+.deCard:not([hidden]),.deDetail{grid-template-columns:1fr 1fr;align-items:center;background:#171719;border:1px solid #38373c;padding:clamp(14px,3vw,32px);border-radius:24px}
+.deCard h2{font-size:clamp(24px,3vw,36px);margin:8px 0}
+.deStore p,.deStore li{color:#c9c9d1;line-height:1.6}
+.deStore strong{display:block;margin:16px 0}
+.deGraphic{isolation:isolate;position:relative;overflow:hidden;display:flex;flex-direction:column;justify-content:space-between;align-items:flex-start;min-height:235px;aspect-ratio:1.65;width:100%;padding:7%;border-radius:16px;background:radial-gradient(ellipse at 95% 90%,#f77b37,transparent 47%),linear-gradient(135deg,#27192e,#6038af 75%,#bd748c)}
+.deGraphic:after,.deGraphic:before{content:"";position:absolute;border:1px solid #f3c1ffa8;width:67%;height:160%;border-radius:50%;transform:rotate(39deg);right:-17%;bottom:-65%;box-shadow:0 0 0 12px #ffccff20,0 0 0 24px #ffccff16,0 0 0 40px #fff1;z-index:-1}
+.deGraphic:after{transform:rotate(64deg)}
+.deGraphic span{font:bold 22px monospace;color:#ffbd75}
+.deGraphic b{font-size:clamp(26px,4vw,46px);line-height:1.04;letter-spacing:-.05em;max-width:78%}
+.deGraphic small{font-size:10px;color:white}
+.deJoin,.deStore footer{display:flex;align-items:center;flex-wrap:wrap;gap:16px;margin-top:28px;border-top:1px solid #343438;padding:20px 0}
+.deJoin>div{flex:1 1 320px}
+.deJoin h2,.deJoin p{margin:4px 0}
+.dePitch{max-width:680px;padding:32px 0}
+.deStore :focus-visible{outline:3px solid #ffad6b;outline-offset:4px}
+@media(max-width:720px){.deCard:not([hidden]),.deDetail{grid-template-columns:1fr;gap:18px}.deStore header .brand{flex:1 1 100%}.deStore .lang{margin-left:auto}.deGraphic{min-height:170px}.deJoin button{width:100%}.deStore footer{gap:6px}.deStore footer>*{padding:8px}}
+.deCost{color:#ff9b46;font-weight:750}
+.deBuy{max-width:600px;margin-top:20px}
+.deBuy label{display:block;margin:12px 0}
+
+.deArtwork{width:100%;display:grid;place-items:center;border-radius:16px;overflow:hidden;background:#111114}
+.deArtwork img.deOriginal:not([hidden]),.inside .course img.poster,.inside .screenbox.fullPoster img.poster,.inside img.poster[data-cover]{
+ display:block;width:100%;height:auto;max-height:min(70vh,610px);aspect-ratio:auto;object-fit:contain;object-position:center;flex-shrink:0;background:#111114;border-radius:12px
+}
+.deArtwork img[hidden],.inside img.poster[hidden]{display:none}
+.inside .screenbox.fullPoster{aspect-ratio:auto;height:auto}
+.screenbox video,.chapter img,dialog video{object-fit:contain}
+.deStore .deDetail button+button{margin-top:12px}
+
+/* Digital Elites · reserve empty tracks so one course stays compact. */
+.deList,.inside .grid:has(>.openCourse){
+ display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(10px,1.6vw,20px);align-items:stretch
+}
+.deList>p{grid-column:1/-1}
+@media(max-width:359px){
+ .deList,.inside .grid:has(>.openCourse){grid-template-columns:minmax(0,235px);justify-content:center}
+}
+@media(min-width:680px){
+ .deList,.inside .grid:has(>.openCourse){grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+@media(min-width:980px){
+ .deList,.inside .grid:has(>.openCourse){grid-template-columns:repeat(4,minmax(0,1fr))}
+}
+@media(min-width:1280px){
+ .deList,.inside .grid:has(>.openCourse){grid-template-columns:repeat(5,minmax(0,1fr))}
+}
+.deList .deCard:not([hidden]),.inside .grid .openCourse{
+ display:flex;flex-direction:column;align-items:stretch;gap:10px;min-width:0;
+ padding:clamp(8px,1vw,14px);border-radius:16px;overflow-wrap:anywhere
+}
+.deCard>div:last-child{display:flex;flex:1;flex-direction:column;min-width:0;gap:7px}
+.deCard .deArtwork,.openCourse>.deArtwork,.inside .grid .openCourse img.poster{
+ aspect-ratio:4/5;width:100%;height:auto;max-height:none;object-fit:contain;
+ border-radius:8px;flex:none;grid-template-rows:minmax(0,1fr);grid-template-columns:minmax(0,1fr)
+}
+:is(.deCard,.openCourse) .deArtwork img.deOriginal:not([hidden]){
+ height:100%;width:100%;object-fit:contain;max-height:none;border-radius:0
+}
+.deCard .deGraphic,.openCourse .deArtwork .cover{height:100%;min-height:0;aspect-ratio:auto;margin:0}
+.deCard .deGraphic b{font-size:clamp(16px,2vw,24px)}
+.deList .deCard h2,.inside .grid .openCourse h2{font-size:clamp(16px,1.5vw,20px);margin:0;line-height:1.25}
+.deCard p,.inside .openCourse p{font-size:14px;line-height:1.4;margin:0}
+.deCard p{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.deCard small{font-size:11px;letter-spacing:.04em;line-height:1.35}
+.deList .deCard strong,.inside .openCourse progress{margin:auto 0 0}
+.deCard button,.inside .openCourse button{min-height:44px;white-space:normal;padding:8px;font-size:14px;line-height:1.25}
+
+.workspaces{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:12px 0 22px}
+.workspaces button{padding:10px 13px;min-height:44px;white-space:normal;line-height:1.3;font-size:14px}
+.marketBox,.marketStats article{min-width:0;padding:16px;border:1px solid var(--line);border-radius:16px;margin:12px 0;overflow-wrap:anywhere}
+.marketBox summary{cursor:pointer;font-weight:700;padding:8px 0}
+.marketBox input,.marketBox textarea{width:100%;max-width:100%;margin:8px 0 16px}
+.marketBox textarea{min-height:110px;background:#141418;color:white;border:1px solid #666;border-radius:10px;padding:12px;font:inherit}
+.marketStats{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(160px,100%),1fr));gap:10px}
+.marketStats strong{display:block;font-size:1.25rem;margin-top:8px}
+
+/* Separate learning, creator and member workspaces. */
+main.inside.scoped.noBottom { padding-bottom: max(26px,env(safe-area-inset-bottom)); }
+.inside.scoped .scopedSpaces { margin:12px 0 24px;padding:4px;gap:5px; width:fit-content;max-width:100%;border:1px solid #343439;border-radius:14px;background:#19191d }
+.inside.scoped .scopedSpaces button { border:none;border-radius:10px;padding:8px 13px;min-height:42px;background:none;color:#c9c9cf }
+.inside.scoped .scopedSpaces button.dark { background:#393940;color:#fff;box-shadow:none }
+.learnerIntro { margin:22px 0 14px }
+.learnerIntro h1 { margin:0 0 6px;font-size:clamp(26px,4vw,38px);letter-spacing:-.035em }
+.learnerIntro p { margin:0;color:#b9b9c2;line-height:1.5 }
+.learnerJoin { display:flex;align-items:center;justify-content:space-between;gap:14px;margin:26px 0;padding:18px;background:#18191e;border:1px solid #38383e;border-radius:16px }
+.learnerJoin h2 { font-size:18px;margin:0 0 6px }
+.learnerJoin p { margin:0;color:#bdbdc6;font-size:14px;line-height:1.45 }
+.learnerJoin button { flex:none }
+.learnerFooter { display:flex;justify-content:center;padding:4px 0 20px }
+.learnerGrid .openCourse { border:1px solid #34343a }
+.learnerGrid .openCourse>.deCost { margin-top:auto;font-weight:700 }
+.memberPrice { display:block;font-size:32px;margin:8px 0 }
+.inside.scoped .dePitch { display:grid;gap:14px;max-width:540px;margin:25px auto }
+@media(max-width:600px) {
+ .inside.scoped .scopedSpaces { width:100%;margin:10px 0 18px;gap:4px; }
+ .inside.scoped .scopedSpaces button { flex:1 1 auto;font-size:13px; padding:8px }
+ .learnerJoin { flex-direction:column;align-items:stretch }
+ .learnerJoin button { width:100% }
+}
+@media(min-width:950px) {
+ main.inside.scoped.noBottom { max-width:1280px;padding-inline:clamp(24px,4vw,54px) }
+ .inside.scoped.noBottom header { justify-content:space-between }
+ .inside.scoped.noBottom .brand { position:static;left:auto;top:auto;font-size:24px }
+}
+@media(max-width:600px){.learnerJoin>div{flex:0 1 auto}}
+.inside.scoped .marketStats article{margin:0}
+@media(max-width:600px){.inside.scoped .marketStats article:last-child{grid-column:1/-1}}

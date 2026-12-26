@@ -17,7 +17,7 @@ await build({
   define: {
     DE_BUILD: JSON.stringify(release),
     SITE: JSON.stringify(
-      process.env.CP_SITE || "https://creative-pros-tz.vercel.app",
+      !process.env.CP_SITE || process.env.CP_SITE === "https://creative-pros-tz.vercel.app" ? "https://digital-elites.vercel.app" : process.env.CP_SITE,
     ),
     PUBLIC_URL: JSON.stringify(url),
     PUBLIC_KEY: JSON.stringify(key),

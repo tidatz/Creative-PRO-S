@@ -12,6 +12,7 @@ for (const name of [
 ])
   process.env[name] = "fixture";
 const reference = "tx_example";
+let orderId = "123", currency = "TZS", owner = "one";
 let outcome = "completed",
   value = 2000,
   settled = 0;
@@ -27,7 +28,7 @@ global.fetch = async (url, opts) => {
   else if (url.endsWith("/cp_gateway")) {
     const { action } = JSON.parse(opts.body);
     if (action === "settle") settled++;
-    reply = { request_id: "123", status: "Inasubiri" };
+    reply = { member:owner, ref:action==="lookup"?reference:null, request_id: "123", status: "Inasubiri" };
   } else if (url.endsWith("/payments")) {
     assert.equal(JSON.parse(opts.body).details.amount, 2000);
     reply = { data: { reference } };
@@ -35,8 +36,9 @@ global.fetch = async (url, opts) => {
     reply = {
       data: {
         reference,
+        metadata:{order_id:orderId},
         amount:
-          outcome === "completed" ? { currency: "TZS", value } : undefined,
+          outcome === "completed" ? { currency, value } : undefined,
         payment_type: "mobile",
         status: outcome,
       },
@@ -87,6 +89,17 @@ async function test() {
     .update(ts + "." + body)
     .digest("hex");
   assert.equal(await hook("0".repeat(64)), 401);
+  orderId = "different";
+  assert.equal(await hook(sig),502);
+  orderId = "123";
+  currency = "USD";
+  assert.equal(await hook(sig),502);
+  currency = "TZS";
+  const check = ref => handler({method:"POST",query:{},headers:{authorization:"Bearer test"},body:{ref}},res);
+  assert.equal(await check([reference]),400);
+  owner = "other";
+  assert.equal(await check(reference),502);
+  owner = "one";
   value = 1;
   assert.equal(await hook(sig), 502);
   assert.equal(settled, 0);

@@ -46,6 +46,7 @@ Malipo ya karibuni|Recent payments
 Hakuna malipo bado.|No payments yet.
 Orodha ya wanachama|Member directory
 Tafuta kwa jina au ID|Search by name or ID
+Tafuta kozi|Search courses
 Tafuta kipindi kwa mada|Search sessions by topic
 Hakuna matokeo.|No results.
 Wote|All
