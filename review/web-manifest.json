@@ -1,0 +1,152 @@
+{
+  "release": "dpl_8eZRLbGFrXM27VAWmJp18ToUaoRn",
+  "baseline": "dpl_CucA8aQhkUqj1pVfbHbdVTwhY8pE",
+  "scope": "Web only. Run python review/web-release.py PATH_TO_RC7 from repo root and deploy only these files from tmp/web-release after comparing SHA-1. No payment, payout, or database migration.",
+  "files": [
+    {
+      "file": "build.mjs",
+      "sha": "fabafb9a43b8492ca36db2b9f28f18df89afd3c1",
+      "size": 1477
+    },
+    {
+      "file": "call-check.js",
+      "sha": "e98c0af58b11019fcd1e4d2ccc154eaa68c75df3",
+      "size": 3826
+    },
+    {
+      "file": "client.js",
+      "sha": "108d3abae75c4eb85202c2889a8c63843c19e5a3",
+      "size": 106565
+    },
+    {
+      "file": "community.js",
+      "sha": "ee5fde42a6b79e24aa026b3c48712e13644768f7",
+      "size": 17477
+    },
+    {
+      "file": "glyph.json",
+      "sha": "78dc2c258f83eedd4a8209b5fd22c8c9c9917446",
+      "size": 715
+    },
+    {
+      "file": "language.js",
+      "sha": "0fd1289fd0023be48576aeff4dc226093ee8ef3a",
+      "size": 7583
+    },
+    {
+      "file": "package-lock.json",
+      "sha": "86e3a9c15a74c9fb296ffccdd164125109cbe943",
+      "size": 26474
+    },
+    {
+      "file": "package.json",
+      "sha": "e0c4be4679965def31bb100c3b1117de674775d5",
+      "size": 450
+    },
+    {
+      "file": "public/brand.webp",
+      "sha": "f90f968ab28f2bfc9a1e0f0b620cf12f6e1c3349",
+      "size": 33956
+    },
+    {
+      "file": "public/call-check.html",
+      "sha": "8fc3d10bb53c218865447f11c6e2a81b2fe38d3e",
+      "size": 653
+    },
+    {
+      "file": "public/community.webp",
+      "sha": "060df9201dd3b513eb51b861972367c76f86f872",
+      "size": 96668
+    },
+    {
+      "file": "public/download/DigitalElites.apk",
+      "sha": "d80b7be8c0092bc8e1e850b8f1f1e7eaeec7a311",
+      "size": 66037
+    },
+    {
+      "file": "public/icons.ttf",
+      "sha": "1820f76732dbbd946e3d464e593054493c2d8133",
+      "size": 9808
+    },
+    {
+      "file": "public/index.html",
+      "sha": "563c4c4e071fbc436c84ce48c145a9731d86235d",
+      "size": 623
+    },
+    {
+      "file": "public/join.webp",
+      "sha": "f158c280f8e18d496a45b28c2a9440c45f4700d9",
+      "size": 87194
+    },
+    {
+      "file": "public/lessons.webp",
+      "sha": "d8e4406d78b7ed3fd3ea72f0be655cb0a25bbb97",
+      "size": 138180
+    },
+    {
+      "file": "public/login.webp",
+      "sha": "30b2dc98c2a1d3685217523dd3eec73610a9f487",
+      "size": 76272
+    },
+    {
+      "file": "public/logo.webp",
+      "sha": "08580d51dab8464908dbad3cf41aa9d8081146b7",
+      "size": 23454
+    },
+    {
+      "file": "public/p3184291.webp",
+      "sha": "abebc6c8d692846ddce5df33824d35f371773af3",
+      "size": 39236
+    },
+    {
+      "file": "public/p3184298.webp",
+      "sha": "53db6a2737f66e57083c019d50ec5a99796a8ffb",
+      "size": 29450
+    },
+    {
+      "file": "public/p5905709.webp",
+      "sha": "9479c153424bc0ff06852eff7d598c32b643acdc",
+      "size": 42628
+    },
+    {
+      "file": "public/style.css",
+      "sha": "7b1dff4dffcfbc3d3260def14c1b070053a57c7b",
+      "size": 55319
+    },
+    {
+      "file": "room.js",
+      "sha": "58cccd5808495a67cbb1f106771f33b61f49ccfc",
+      "size": 11996
+    },
+    {
+      "file": "terms.js",
+      "sha": "023df38e5fc7598349f019bdecf43f14d1b3e2e1",
+      "size": 4718
+    },
+    {
+      "file": "welcome.js",
+      "sha": "968f1743bcf2a2c812af19105cfc09fa9f3fae78",
+      "size": 3990
+    },
+    {
+      "file": "catalog.js",
+      "size": 3901,
+      "sha": "30731780e85dfe63c51a16f9f22c5e31bf859ee0"
+    },
+    {
+      "file": "api/payment.js",
+      "sha": "4bb10a8ff5b4a991d5b037073be274806e12aa9d",
+      "size": 5616
+    },
+    {
+      "file": "api/turn.js",
+      "sha": "4b39181353786d1024222f736234f77029ace96a",
+      "size": 2008
+    },
+    {
+      "file": "vercel.json",
+      "sha": "7d86c4a85e92a7239a1e47ae5b004fdebaae4148",
+      "size": 762
+    }
+  ]
+}

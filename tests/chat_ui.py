@@ -143,11 +143,15 @@ with sync_playwright() as pw:
             print("PASS peer-to-peer media connection")
         else:
             # Either peer can be the offerer. Only that side detects empty ICE directly.
-            for peer_page in (c,a):
-                peer_page.wait_for_function("""() => /Live|No media route|Waiting for peer/.test(
-                    document.querySelector('.participants div:nth-child(2) small')?.textContent || '')""",timeout=40000)
-            labels=[p.locator('.participants div:nth-child(2) small').inner_text() for p in (a,c)]
-            assert any("No media route" in label for label in labels) or all("Live" in label for label in labels)
+            import time
+            end=time.monotonic()+55
+            while True:
+                labels=[p.locator('.participants div:nth-child(2) small').text_content() for p in (a,c)]
+                if all("Live" in label for label in labels):break
+                if any("No media route" in label for label in labels) and all(
+                    "Waiting for peer" in label or "No media route" in label for label in labels):break
+                assert time.monotonic()<end,labels
+                time.sleep(.2)
             print("Testing room controls only. Live media not asserted.")
         a.click("#mute");assert a.inner_text("#mute")=="Unmute"
         a.click("#camera");a.wait_for_function("document.querySelector('#camera').textContent==='Camera on'")
