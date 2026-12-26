@@ -73,6 +73,8 @@ with fixture() as db,sync_playwright() as p:
   form.locator('[name='+k+']').fill(v)
  for name,ext,mime in [('art','jpg','image/jpeg'),('videos','mp4','video/mp4')]:
   form.locator('[name='+name+']').set_input_files(dict(name='test.'+ext,mimeType=mime,buffer=b'fixture'))
+ click(creator,'refresh')
+ assert form.locator('[name=title]').input_value()=='Open class'
  form.locator('button').click()
  creator.get_by_text('Open class',exact=True).first.wait_for()
  click(owner,'space:admin')
@@ -89,5 +91,10 @@ with fixture() as db,sync_playwright() as p:
  member.locator('.openCourse').filter(has_text='Open class').first.click()
  member.locator('[data-action^="market:enroll:"]').click()
  member.wait_for_selector('.screenbox video')
+ for page,selector in [(creator,'.marketStats'),(member,'.screenbox video')]:
+  page.route('**/release.json',lambda r:r.fulfill(json={'release':'b'*36}))
+  click(page,'refresh')
+  page.wait_for_url('**/?build='+'b'*36)
+  page.wait_for_selector(selector)
  assert not errors,errors
- print('PASS Chromium + in-memory SQL, creator application, owner review, studio, workspace switch, member navigation and free course submission, review and enrollment (fixture storage)')
+ print('PASS Chromium + in-memory SQL, creator application, owner review, studio, workspace switch, member navigation draft protection, refresh restoration and free course submission, review and enrollment (fixture storage)')

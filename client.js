@@ -2010,7 +2010,19 @@ function draw() {
     messages();
   }
 }
+const refreshTabs=new Set([...tabs.map(([k])=>k),"studio","saved","student","admin","moderation","course"]);
+function dirtyForm(){
+ return [...main.querySelectorAll("form input, form textarea, form select")].some(field=>{
+  if(field.type==="hidden")return false;
+  if(field.type==="file")return field.files.length>0;
+  if(["radio","checkbox"].includes(field.type))return field.checked!==field.defaultChecked;
+  if(field.tagName==="SELECT")return [...field.options].some(o=>o.defaultSelected)&&[...field.options].some(o=>o.selected!==o.defaultSelected);
+  return field.value!==field.defaultValue;
+ });
+}
 async function checkUpdate() {
+  const stamp=authEpoch;
+  if(!groupChat && dirtyForm())return notice(tr("Save or close your form before refreshing.","Hifadhi au funga fomu kabla ya kusasisha."));
   if (activeTransfer || screen === "editor" || groupChat?.busy())
     return notice(tr("Finish your current action before updating.", "Maliza unachofanya kabla ya kusasisha."));
   if (bundled) {
@@ -2027,7 +2039,7 @@ async function checkUpdate() {
   }catch{
     return notice(tr("Update check failed. Check your connection.","Imeshindikana kukagua toleo. Kagua mtandao."));
   }
-  if(!user || groupChat?.busy())return;
+  if(!user || stamp!==authEpoch || groupChat?.busy())return;
   if(release===DE_BUILD){
     if(groupChat)await groupChat.refresh();
     else await sync();
@@ -2035,8 +2047,10 @@ async function checkUpdate() {
   }
   if(groupChat?.hasDraft() && !confirm(tr("Updating will discard your draft. Continue?","Ujumbe ambao hujatuma utafutwa ukisasisha. Uendelee?")))return;
   if(detachPlayer){detachPlayer();detachPlayer=null;await queue}
-  const tab=tabs.some(([key])=>key===screen)?screen:"home";
-  sessionStorage.setItem("de:update",JSON.stringify({tab,release,id:user.id}));
+  if(!user || stamp!==authEpoch)return;
+  const tab=refreshTabs.has(screen)?screen:"home";
+  const lesson=tab==="course"?currentLesson()?.id:undefined;
+  sessionStorage.setItem("de:update",JSON.stringify({tab,release,lesson,id:user.id}));
   location.replace("/?build="+release);
 }
 async function sync(op = "read", data = {}, dest = screen) {
@@ -2050,6 +2064,13 @@ async function sync(op = "read", data = {}, dest = screen) {
   if (current !== epoch) return;
 
   state = next;
+  if(next.me){
+    if(dest==="admin"&&!next.me.admin)dest="entry";
+    if(dest==="moderation"&&!next.me.admin&&!next.market?.moderator)dest="entry";
+    if(!next.market&&["studio","saved","student","moderation"].includes(dest))dest="entry";
+    if(dest==="course"&&!currentLesson())dest="sessions";
+    if(dest==="chat"&&!next.active)dest="home";
+  }
   if (dest === "entry") filter = "replays";
   screen = dest === "entry" ? "sessions" : dest;
   if (dest==="entry" && next.me){
@@ -2095,9 +2116,15 @@ async function init() {
   if (screen === "password" && user) return render();
   if (user) {
     try {
-      const update=JSON.parse(sessionStorage.getItem("de:update")||"null");
+      let update;
+      try{update=JSON.parse(sessionStorage.getItem("de:update")||"null")}catch{}
       sessionStorage.removeItem("de:update");
-      const resume=update?.id===user.id && tabs.some(([key])=>key===update.tab);
+      const resume=update?.id===user.id && refreshTabs.has(update.tab)
+        && new URLSearchParams(location.search).get("build")===update.release;
+      if(resume&&update.tab==="course"){
+        chosen=Number.isSafeInteger(update.lesson)?update.lesson:undefined;
+        originScreen="sessions";
+      }
       await sync("read", {}, resume?update.tab:"entry");
       if(resume)notice(update.release===DE_BUILD?tr("Update installed.","App imesasishwa."):tr("Refresh again to check the version.","Gusa tena kusasisha toleo."));
       const ok =
