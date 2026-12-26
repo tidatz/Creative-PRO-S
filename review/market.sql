@@ -16,12 +16,16 @@ create table cp_private.submitted_courses(
 );
 create table cp_private.market_rules(
  revision bigint generated always as identity primary key, rate integer not null check(rate between 0 and 100),
- minimum integer check(minimum>0), actor uuid, changed timestamptz not null default now()
+ minimum integer check(minimum>0), withdrawal_rate integer not null default 0 check(withdrawal_rate between 0 and 99), actor uuid, changed timestamptz not null default now()
 );
 insert into cp_private.market_rules(rate) values (20);
 create table cp_private.withdrawals(
  id uuid primary key default gen_random_uuid(), creator uuid not null references cp_private.creators,
- amount integer not null check(amount>0), status text not null default 'pending' check(status in ('pending','approved','rejected')),
+ amount integer not null check(amount>0),
+ fee_rate integer not null default 0 check(fee_rate between 0 and 99),
+ fee integer generated always as (floor(amount::numeric*fee_rate/100)::integer) stored,
+ net integer generated always as (amount-floor(amount::numeric*fee_rate/100)::integer) stored,
+ status text not null default 'pending' check(status in ('pending','approved','rejected')),
  created timestamptz not null default now(), reviewer uuid, reviewed timestamptz
 );
 create unique index market_pending on cp_private.withdrawals(creator) where status='pending';
@@ -129,7 +133,9 @@ begin
  select * into rule from cp_private.market_rules order by revision desc limit 1;
  if op='read' then
   return jsonb_build_object(
-   'owner',own,'moderator',exists(select from cp_private.moderators where member=u),
+   'owner',own,'withdrawal_rate',rule.withdrawal_rate,
+   'creator_directory',case when adm then (select jsonb_object_agg(member,status) from cp_private.creators) end,
+   'moderator',exists(select from cp_private.moderators where member=u),
    'mods',case when own then (select jsonb_agg(member) from cp_private.moderators) end,'rate',rule.rate,'minimum',rule.minimum,'revision',rule.revision,
    'creator',(select to_jsonb(a)-'reviewer' from cp_private.creators a where member=u),
    'available',cp_private.available(u),
@@ -139,7 +145,7 @@ begin
    'saved',(select jsonb_agg(product) from cp_private.student_courses where member=u and saved),
    'applications',case when adm then (select jsonb_agg(jsonb_build_object('id',a.member,'name',m.name,'bio',a.bio)) from cp_private.creators a join cp_private.members m on a.member=m.id where a.status='pending' and a.member<>u) end,
    'courses',(select jsonb_agg(to_jsonb(d)-'reviewer'||jsonb_build_object('name',m.name) order by d.updated desc) from cp_private.submitted_courses d join cp_private.members m on m.id=d.author where d.author=u or (adm and d.status='pending')),
-   'requests',(select jsonb_agg(jsonb_build_object('id',w.id,'amount',w.amount,'status',w.status,'name',m.name,'mine',w.creator=u,'created',w.created) order by w.created desc) from cp_private.withdrawals w join cp_private.members m on m.id=w.creator where w.creator=u or own));
+   'requests',(select jsonb_agg(jsonb_build_object('id',w.id,'amount',w.amount,'fee_rate',w.fee_rate,'fee',w.fee,'net',w.net,'status',w.status,'name',m.name,'mine',w.creator=u,'created',w.created) order by w.created desc) from cp_private.withdrawals w join cp_private.members m on m.id=w.creator where w.creator=u or own));
  elsif op='edit_source' and adm then
   select to_jsonb(s) into item from cp_private.sessions s where s.id=target::bigint
     and not exists(select from cp_private.products p where p.id=s.product and p.creator is not null);
@@ -163,6 +169,15 @@ begin
   insert into cp_private.creators(member,bio) values(u,trim(data->>'bio'))
   on conflict(member) do update set bio=excluded.bio,status='pending',feedback=null,reviewer=null,updated=now() where cp_private.creators.status='rejected';
   if not found then raise exception 'already_applied';end if;
+ elsif op='creator_grant' then
+  if not adm or target::uuid=u then raise exception 'forbidden';end if;
+  perform 1 from cp_private.members m join auth.users a on a.id=m.id
+   where m.id=target::uuid and not m.blocked and a.email_confirmed_at is not null and a.deleted_at is null for update of m;
+  if not found then raise exception 'forbidden';end if;
+  insert into cp_private.creators(member,bio,status,reviewer) values(target::uuid,'Creator approved by administrator','approved',u)
+  on conflict(member) do update set status='approved',feedback=null,reviewer=u,updated=now()
+   where cp_private.creators.status<>'approved';
+  if not found then return 'true';end if;
  elsif op='asset_status' then
   if not cp_private.approved(u) or not exists(select from cp_private.creator_assets where file=target and member=u)
    then raise exception 'forbidden';end if;
@@ -231,14 +246,26 @@ begin
   if not own or auth.jwt()->>'aal' is distinct from 'aal2' then raise exception 'forbidden';end if;
   perform pg_advisory_xact_lock(815713,8101);
   if (data->>'revision')::bigint is distinct from (select max(revision) from cp_private.market_rules) then raise exception 'stale';end if;
-  insert into cp_private.market_rules(rate,minimum,actor) values((data->>'rate')::int,(data->>'minimum')::int,u);
+  insert into cp_private.market_rules(rate,minimum,withdrawal_rate,actor)
+   select (data->>'rate')::int,(data->>'minimum')::int,withdrawal_rate,u from cp_private.market_rules order by revision desc limit 1;
+ elsif op='withdraw_rules' then
+  if not adm or auth.jwt()->>'aal' is distinct from 'aal2' then raise exception 'forbidden';end if;
+  perform pg_advisory_xact_lock(815713,8101);
+  if (data->>'revision')::bigint is distinct from (select max(revision) from cp_private.market_rules) then raise exception 'stale';end if;
+  if (data->>'minimum')::int is null or (data->>'minimum')::int<=0 then raise exception 'invalid_minimum';end if;
+  insert into cp_private.market_rules(rate,minimum,withdrawal_rate,actor)
+   select rate,(data->>'minimum')::int,(data->>'withdrawal_rate')::int,u from cp_private.market_rules order by revision desc limit 1;
  elsif op='withdraw' then
   val:=(data->>'amount')::int;
   perform 1 from cp_private.creators where member=u and status='approved' for update;
-  if not found or rule.minimum is null or val<rule.minimum or val>cp_private.available(u) then raise exception 'invalid_balance';end if;
-  insert into cp_private.withdrawals(creator,amount) values(u,val);
+  if not found then raise exception 'forbidden';end if;
+  perform pg_advisory_xact_lock(815713,8101);
+  select * into rule from cp_private.market_rules order by revision desc limit 1;
+  if (data->>'revision')::bigint is distinct from rule.revision then raise exception 'stale';end if;
+  if rule.minimum is null or val is null or val<rule.minimum or val>cp_private.available(u) then raise exception 'invalid_balance';end if;
+  insert into cp_private.withdrawals(creator,amount,fee_rate) values(u,val,rule.withdrawal_rate);
  elsif op in ('save','enroll') then
-  select id into pid from cp_private.products where id=target::bigint and published and (op='save' or kind='free') for share;
+  select id into pid from cp_private.products where id=target::bigint and published and kind<>'community' and (op='save' or kind='free') for share;
   if not found then raise exception 'forbidden';end if;
   insert into cp_private.student_courses(member,product,saved,enrolled) values(u,pid,op='save' and coalesce((data->>'saved')::boolean,false),op='enroll')
    on conflict(member,product) do update set saved=case when op='save' then excluded.saved else cp_private.student_courses.saved end,
@@ -284,8 +311,8 @@ begin
  update cp_private.payments set member=null where member=victim;$b$);
  body:=replace(body,$a$'active',allowed,$a$,$b$'active',allowed,'market',public.de_market('read'),$b$);
  body:=replace(body,$a$'course_access',s.replay$a$,$b$'published',exists(select from cp_private.products where id=s.product and published),'kind',(select kind from cp_private.products where id=s.product),'creator_course',exists(select from cp_private.products where id=s.product and creator is not null),'course_access',s.replay$b$);
- body:=replace(body,'from cp_private.sessions s));','from cp_private.sessions s where me.admin or not s.replay or exists(select from cp_private.products where id=s.product and published) or cp_private.can_study(s.product)));');
- if position('creator_retention_review' in body)=0 or position('public.de_market(' in body)=0 or position('creator_course' in body)=0 or position('where me.admin or not s.replay' in body)=0 then raise exception 'review_contract';end if;
+ body:=replace(body,'from cp_private.sessions s));','from cp_private.sessions s where me.admin or (allowed and not s.replay) or exists(select from cp_private.products where id=s.product and published and (kind<>''community'' or allowed)) or cp_private.can_study(s.product)));');
+ if position('creator_retention_review' in body)=0 or position('public.de_market(' in body)=0 or position('creator_course' in body)=0 or position('where me.admin or (allowed and not s.replay)' in body)=0 then raise exception 'review_contract';end if;
  execute body;
 end $patch$;
 create or replace function public.de_catalog() returns jsonb language sql stable security definer set search_path='' as $$

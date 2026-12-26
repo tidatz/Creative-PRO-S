@@ -7,6 +7,26 @@ export async function serve(db,as){
   try{
    if(![1,2,3].includes(who))throw Error('unknown fixture');
    await as(who);
+   await db.exec(who===1?"set cp.aal='aal2'":"set cp.aal='aal1'");
+   if(fn==='course_payment_fixture'){
+    // Synthetic provider boundary. No HTTP, real money, provider account or key.
+    const actor='00000000-0000-4000-8000-00000000000'+who;
+    if(!(await db.query('select public.de_access() ok')).rows[0].ok)throw Error('fixture access denied');
+    await db.exec('reset role;set role anon');
+    const call=async(action,pid,quote,req,ref,result)=>(await db.query(
+      "select public.de_course_gateway('fixture',$1,$2,$3,$4,$5,$6,$7) v",
+      [action,actor,pid,quote,req,ref,result])).rows[0].v;
+    let order;
+    if(data.ref){
+      order=await call('lookup',null,null,null,data.ref,null);
+      await call('settle',order.product,order.amount,null,order.ref,'completed');
+    }else{
+      order=await call('reserve',data.pid,data.quote,null,null,null);
+      if(!order.ref)await call('bind',data.pid,data.quote,order.request_id,'fixture-'+order.request_id,null);
+    }
+    console.log(JSON.stringify({value:{status:data.ref?'Imethibitishwa':'Inasubiri'}}));
+    continue;
+   }
    if(fn==='can_read_fixture'){
     const result=await db.query("select public.de_file('read',$1) ok",[data.file]);
     console.log(JSON.stringify({value:result.rows[0].ok}));

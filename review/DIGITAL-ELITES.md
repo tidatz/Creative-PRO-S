@@ -49,3 +49,9 @@ Baada ya uthibitisho wa email au 2FA, rejesha chaguo la kwanza kwa kitambulisho 
 ## Sera ambazo bado zinahitaji uamuzi
 
 Refunds, uthibitisho wa haki za maudhui, ufikiaji wa wanafunzi baada ya Creator kusimamishwa au kuondoka, fidia ya kozi za Community, kodi na anayebeba makato ya provider. Hakuna kanuni ya fedha inayopaswa kukisiwa kwenye utekelezaji.
+
+## Nyongeza ya routing na withdrawals
+
+Uamuzi wa mwisho wa Owner wa 26 Desemba 2026. Mtumiaji asiye na uanachama anaanza kwenye Kozi. Hakuna bottom navigation ya Community, chat, ratiba au malipo ya subscription katika eneo la mwanafunzi. Kozi ina bei na kitufe cha kununua au kusoma kulingana na entitlement. Katalogi, Kozi zangu na zilizohifadhiwa ni sehemu ya kujifunza. Kujiunga Community ni hatua inayochaguliwa kupitia maelezo ya huduma. Member mwenye uanachama hai hupewa navigation ya Community. Ratiba isionyeshwe ikiwa hakuna vipindi. Creator ana Studio, uploads, sales na withdrawals; anaweza kuchagua kuingia sehemu nyingine anazostahili.
+
+Admin anaweza kuidhinisha Creator kutoka orodha ya watumiaji waliosajiliwa na kuthibitishwa, pamoja na wasiokuwa na membership. Zuia kujipa ruhusa na target iliyozuiwa. Admin mwenye 2FA anaweza kuweka kiwango cha chini na asilimia ya makato ya withdrawal. Hili ni tofauti na commission ya mauzo, ambayo bado ni chini ya Owner. Asilimia ya makato inaanza 0% na minimum inahitaji kuwekwa. Kiasi kinachoombwa ni gross kutoka kwenye salio; fee = floor(gross × percentage / 100) katika TZS. Net = gross − fee. Kila ombi linahifadhi kiwango chake na kuzuia mabadiliko ya masharti baada ya kutumwa. Idhini ya withdrawal bado ni ya Owner, na idhini haitumi fedha.
