@@ -33,6 +33,7 @@ with sync_playwright() as p:
   def click(k):t.locator('[data-action="'+k+'"]').first.click()
   def submit():t.locator('form button:not([type])').first.click()
   def login():
+   t.wait_for_function("!document.querySelector('[aria-busy=true]') && document.querySelector('[name=password]')")
    t.fill('[name=email]',u['email']);t.fill('[name=password]','testpass')
    t.uncheck('[name=remember]');submit()
   assert not t.locator('.welcome').count()

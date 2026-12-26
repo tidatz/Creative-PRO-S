@@ -109,6 +109,7 @@ with sync_playwright() as p:
             if width in [390,960,1280] and not admin and os.environ.get("DE_SCREENSHOTS"):
                 page.screenshot(path=f"tmp/home-{width}.png",full_page=True)
             click("sessions")
+            click("up")
             page.locator('a[href^="https://calendar.google.com/"]').first.wait_for()
             assert "example.org" not in page.locator('a[href^="https://calendar.google.com/"]').first.get_attribute("href")
             click("replays")
