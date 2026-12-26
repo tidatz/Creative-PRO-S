@@ -100,13 +100,12 @@ module.exports = async function handler(req, res) {
       if (!timingSafeEqual(expected, Buffer.from(sig, "hex")))
         return send(401, "invalid");
       const event = JSON.parse(raw);
-      if (
-        !["payment.completed", "payment.failed", "payment.expired"].includes(
-          event.type,
-        )
-      )
+      const type=event.type ?? event.event;
+      if (!["payment.completed", "payment.failed", "payment.expired"].includes(type))
         return send(200, "ignored");
-      return send(200, await verify(event.data.reference, null));
+      const ref=event.type ? event.data?.reference : event.reference;
+      if (!validRef(ref)) return send(400,"invalid");
+      return send(200, await verify(ref, null));
     }
     const authorization = req.headers.authorization;
     if (!authorization?.startsWith("Bearer ")) return send(401, "login");

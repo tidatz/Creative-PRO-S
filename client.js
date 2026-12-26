@@ -2701,60 +2701,41 @@ let paymentDraft = null;
 let verifying = false,
   lastPoll = 0;
 async function reconcile() {
-  if (
-    document.hidden ||
-    busy ||
-    verifying ||
-    screen !== "pay" ||
-    !user ||
-    Date.now() - lastPoll < 14000
-  )
-    return;
-  const p = state?.payments?.find(
-    (x) => x.member === user.id && x.status === "Inasubiri",
-  );
-  if (!p?.ref) return;
-  const stamp = epoch;
-  verifying = true;
-  lastPoll = Date.now();
-  try {
-    const session = (await db.auth.getSession()).data.session;
-    if (!session || session.user.id !== p.member) return;
-    const res = await fetch(endpoint, {
-      method: "POST",
-      signal: AbortSignal.timeout(25000),
-      headers: {
-        Authorization: "Bearer " + session.access_token,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({ ref: p.ref }),
-    });
-    if (res.ok && (await res.json()).status === "Inasubiri") return;
-  } catch {
-  } finally {
-    verifying = false;
-  }
-  if (stamp !== epoch || busy || screen !== "pay") return;
-  try {
-    const current = await rpc();
-    if (
-      stamp === epoch &&
-      !busy &&
-      screen === "pay" &&
-      current.payments?.some((x) => x.ref === p.ref && x.status !== "Inasubiri")
-    ) {
-      state = current;
-      render();
-      if (
-        current.payments.some(
-          (x) => x.ref === p.ref && x.status === "Imethibitishwa",
-        )
-      ) {
-        paymentDraft = null;
-        notice("Malipo yamethibitishwa.");
-      }
-    }
-  } catch {}
+  const tab=screen, course=tab==="course";
+  if(document.hidden || busy || verifying || (!course && tab!=="pay") ||
+    !user || Date.now()-lastPoll<14000)return;
+  const field=course?"orders":"payments";
+  const product=course?currentLesson()?.product:null;
+  const p=state?.[field]?.find(x=>x.member===user.id && x.status==="Inasubiri" &&
+    (!course || (product && x.product===product)));
+  if(!p?.ref)return;
+  const stamp=epoch, auth=authEpoch;
+  const same=()=>stamp===epoch && auth===authEpoch && user?.id===p.member && screen===tab && !busy;
+  verifying=true;
+  lastPoll=Date.now();
+  try{
+    const session=(await db.auth.getSession()).data.session;
+    if(!same() || session?.user.id!==p.member)return;
+    try{
+      const res=await fetch(endpoint+(course?"?course=1":""),{
+        method:"POST",signal:AbortSignal.timeout(25000),
+        headers:{Authorization:"Bearer "+session.access_token,"Content-Type":"application/json"},
+        body:JSON.stringify({ref:p.ref})
+      });
+      if(res.ok && (await res.json()).status==="Inasubiri")return;
+    }catch { /* A verified webhook may have settled the order independently. */ }
+    if(!same())return;
+    const current=await rpc();
+    if(!same())return;
+    const order=current[field]?.find(x=>x.member===p.member && x.ref===p.ref && (!course||x.product===product));
+    if(!order||order.status==="Inasubiri")return;
+    state=current;render();
+    if(order.status==="Imethibitishwa"){
+      if(!course)paymentDraft=null;
+      notice(tr("Payment confirmed.","Malipo yamethibitishwa."));
+    }else notice(tr("Payment was not completed.","Malipo hayakukamilika."));
+  }catch(e){if(/session_revoked|account_blocked|confirm_email/.test(e.message||""))fail(e)}
+  finally{verifying=false}
 }
 setInterval(reconcile, 15000);
 document.addEventListener("visibilitychange", reconcile);

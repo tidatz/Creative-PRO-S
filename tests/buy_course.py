@@ -36,7 +36,11 @@ with sync_playwright() as p:
  assert not calls and not t.locator('[href*=authorized]').count()
  for k,v in [('first','Test'),('last','Member'),('phone','0700000000')]:t.fill('[name='+k+']',v)
  t.click('.deBuy form button')
- t.click('[data-action=courseCheck]')
+ t.wait_for_selector('[data-action=courseCheck]')
+ if os.getenv('DE_AUTO_CHECK'):
+  t.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+ else:
+  t.click('[data-action=courseCheck]')
  t.wait_for_selector('[href*=authorized]')
  assert len(calls)==2 and calls[0]['quote']==25000 and calls[1]=={'ref':'tx_course'} and not errors,(calls,errors)
  print('PASS guest course -> login -> checkout -> pending -> verified fixture -> course without membership')
