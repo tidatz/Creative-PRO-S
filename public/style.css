@@ -1650,7 +1650,7 @@ dialog video {
   width: 100%;
   display: block;
   aspect-ratio: 16/9;
-  object-fit: cover;
+  object-fit: contain;
   border-radius: 14px;
   background: #121212;
   margin-bottom: 12px;
@@ -1905,7 +1905,7 @@ dialog button:disabled {
 .chapter img {
   width: 58px;
   height: 44px;
-  object-fit: cover;
+  object-fit: contain;
   border-radius: 7px;
 }
 .openCourse {
@@ -2251,7 +2251,7 @@ article > :last-child, .course > :last-child {
   aspect-ratio: 16 / 9;
   margin: 0 0 5px;
   border-radius: 12px;
-  object-fit: cover;
+  object-fit: contain;
   background-color: #211a16;
 }
 .inside .course h2,
@@ -2650,3 +2650,12 @@ button:disabled { opacity: .55; cursor: not-allowed; }
 .deCost{color:#ff9b46;font-weight:750}
 .deBuy{max-width:600px;margin-top:20px}
 .deBuy label{display:block;margin:12px 0}
+
+.deArtwork{width:100%;display:grid;place-items:center;border-radius:16px;overflow:hidden;background:#111114}
+.deArtwork img.deOriginal:not([hidden]),.inside .course img.poster,.inside .screenbox.fullPoster img.poster,.inside img.poster[data-cover]{
+ display:block;width:100%;height:auto;max-height:min(70vh,610px);aspect-ratio:auto;object-fit:contain;object-position:center;flex-shrink:0;background:#111114;border-radius:12px
+}
+.deArtwork img[hidden],.inside img.poster[hidden]{display:none}
+.inside .screenbox.fullPoster{aspect-ratio:auto;height:auto}
+.screenbox video,.chapter img,dialog video{object-fit:contain}
+.deStore .deDetail button+button{margin-top:12px}

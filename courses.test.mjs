@@ -49,7 +49,24 @@ const video="00000000-0000-4000-8000-000000000099.mp4";
 await db.exec(`insert into cp_private.sessions(title,starts,url,replay) values('Live',now(),'https://example.org',false);
 insert into cp_private.sessions(title,starts,video,series,part,replay) values('Lesson A',now(),'${video}','VIBE CODING',1,true);
 update cp_private.members set expires=now()+interval '5 days' where id='${id(3)}'`);
+const poster=id(9)+".jpg";
+await db.exec(`alter table storage.objects add column metadata jsonb;
+alter table storage.objects enable row level security;
+grant usage on schema storage to anon;
+grant select on storage.objects to anon;
+update cp_private.sessions set course_cover='${poster}' where id=2;
+insert into storage.objects(bucket_id,name,metadata) values ('de-recordings','${poster}','{"mimetype":"image/jpeg"}'),('de-chat','${poster}','{"mimetype":"image/jpeg"}'),('de-recordings','${video}','{"mimetype":"video/mp4"}'),('de-recordings','other.jpg','{"mimetype":"image/jpeg"}');`);
+await db.exec(readFileSync("review/cover.sql","utf8"));
+async function verifyCover(){
+ await db.exec("set role anon");
+ assert.deepEqual((await db.query("select name from storage.objects")).rows,[{name:poster}]);
+ assert.equal((await db.query("select public.de_cover(1) art")).rows[0].art,null);
+ await db.exec("reset role");
+}
+await verifyCover();
 await db.exec(readFileSync("review/courses.sql","utf8"));
+await db.exec(readFileSync("review/cover-products.sql","utf8"));
+await verifyCover();
 const can=async()=> (await db.query("select public.de_file('read',$1) ok",[video])).rows[0].ok;
 await db.exec("set role anon");
 const listing=(await db.query("select public.de_catalog() v")).rows[0].v;

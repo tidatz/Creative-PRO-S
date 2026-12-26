@@ -3,7 +3,8 @@ export const initial=[{id:2,title:"VIBE CODING",lessons:[{id:2,title:"AI AGENT -
 export function storefront({items,id,community,brand,btn,tr,esc,ic,filters}){
  const selected=items.find(c=>c.id===id);
  const price=c=>Number.isSafeInteger(c.price)&&c.price>0?"TSh "+c.price.toLocaleString("en-US"):tr("Price not set","Bei haijawekwa");
- const art=c=>`<div class="deGraphic" aria-hidden="true"><span>&lt;/&gt;</span><b>${esc(c.title)}</b><small>Digital Elites &nbsp; / &nbsp; ${String(c.id).padStart(2,"0")}</small></div>`;
+ const graphic=c=>`<div class="deGraphic" aria-hidden="true"><span>&lt;/&gt;</span><b>${esc(c.title)}</b><small>Digital Elites &nbsp; / &nbsp; ${String(c.id).padStart(2,"0")}</small></div>`;
+ const art=c=>`<div class="deArtwork"><img class="deOriginal" data-public-art="${Number(c.id)}" alt="${esc(c.title)}" decoding="async" hidden>${graphic(c)}</div>`;
  const count=c=>c.lessons.length===1?tr("1 lesson","Somo 1"):tr(c.lessons.length+" lessons","Masomo "+c.lessons.length);
  const join=btn("communityInfo",tr("Join the Community","Jiunge na Community"),"soft");
  const card=c=>`<article data-item="course" class="deCard" data-keywords="${esc(c.lessons.map(l=>l.title).join(" "))}">${art(c)}<div><small>${count(c)}</small><h2 translate="no">${esc(c.title)}</h2><p translate="no">${esc(c.description||c.lessons[0].title)}</p><strong>${price(c)}</strong>${btn("view:"+c.id,tr("View course","Angalia kozi")+" →")}</div></article>`;

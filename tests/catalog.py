@@ -16,6 +16,8 @@ with sync_playwright() as p:
   for stage in ('all','detail'):
    if stage=='detail':t.click('[data-action="view:2"]')
    assert t.evaluate('document.documentElement.scrollWidth<=innerWidth'),(stage,w)
+   t.wait_for_selector('img.deOriginal:visible')
+   assert t.eval_on_selector('img.deOriginal','i=>i.naturalWidth===736&&i.naturalHeight===920&&getComputedStyle(i).objectFit==="contain"&&i.getBoundingClientRect().right<=innerWidth')
    if w==390:t.screenshot(path='tmp/'+stage+'.png',full_page=True)
   t.reload()
   t.click('[data-action=language]')

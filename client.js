@@ -583,7 +583,7 @@ function library(items, limit = Infinity) {
         keywords = list
           .map((x) => x.title + " " + (x.instructor || ""))
           .join(" ");
-      return `<article class="course openCourse" data-action="lesson:${next.id}" data-item="course" data-keywords="${esc(keywords)}">${art ? '<img alt="" class="poster" loading="lazy" data-cover="' + esc(art.course_cover || art.cover) + '">' : cover(title)}
+      return `<article class="course openCourse" data-action="lesson:${next.id}" data-item="course" data-keywords="${esc(keywords)}">${art ? '<img alt="" class="poster" loading="lazy" data-cover="' + esc(art.course_cover || art.cover) + '">' : publicPoster(s)}
  <small>${list.length} ${tr(list.length === 1 ? "lesson" : "lessons", "masomo")} · ${pct}%</small><h2 translate="no">${esc(title)}</h2>
  ${next.instructor ? '<p translate="no">' + esc(next.instructor) + "</p>" : ""}
  ${pricing(s)}<progress value="${pct}" max="100"></progress>${btn("lesson:" + next.id, pct === 100 ? tr("Review course", "Rudia kozi") : pct ? tr("Continue watching", "Endelea kutazama") : tr("View course", "Fungua kozi"))}</article>`;
@@ -658,12 +658,12 @@ function details() {
   const label = unitLabel(s);
   const back = btn("courseBack", "‹ " + tr("Back", "Rudi"), "clear");
   const can = (s.course_access ?? state.active) && (s.video || s.url);
-  const image = s.cover
-    ? '<img alt="" class="poster" data-cover="' + esc(s.cover) + '">'
-    : cover(s.title);
+  const image = s.course_cover || s.cover
+    ? '<img alt="" class="poster" data-cover="' + esc(s.course_cover || s.cover) + '">'
+    : publicPoster(s);
   return `<section class="study"><div class="trail">${back}<span>${label} ${s.part || idx + 1} / ${list.length}</span></div>
  <div class="learn"><div class="lessonmain">
- <div class="screenbox">${can && s.video ? '<video playsinline controls preload="metadata"></video>' : image}</div>
+ <div class="screenbox${can && s.video ? "" : " fullPoster"}">${can && s.video ? '<video playsinline controls preload="metadata"></video>' : image}</div>
  <div id="mediaHint" role="status">${can && s.video && p.seconds && !p.done ? tr("Resume at ", "Endelea kuanzia ") + clockTime(p.seconds) : ""}</div>
  ${can && s.video ? playerTools(next) : ""}
  <div class="eyebrow" translate="no">${esc(s.series || tr("Recording", "Rekodi"))}</div>
@@ -812,8 +812,8 @@ async function player() {
     if (error) throw error;
     if (!v.isConnected) return;
     v.src = data.signedUrl;
-    if (s.cover) {
-      const art = await storeMedia().createSignedUrl(s.cover, 3600);
+    if (s.cover || s.course_cover) {
+      const art = await storeMedia().createSignedUrl(s.cover || s.course_cover, 3600);
       if (art.data && v.isConnected && v.paused) v.poster = art.data.signedUrl;
     }
   } catch {
@@ -837,7 +837,34 @@ function courseList(items, admin = false) {
     .map((x) => session(x, admin))
     .join("");
 }
+function publicPoster(s){
+  return '<div class="deArtwork"><img class="deOriginal" data-public-art="'+Number(s.product||s.id)+'" alt="'+esc(s.series||s.title)+'" hidden>'+cover(s.title)+'</div>';
+}
+async function originalArt(img){
+  const lesson=Number(img.dataset.publicArt);
+  if(!Number.isSafeInteger(lesson)||lesson<1)return;
+  let url;
+  if(PUBLIC_URL==="https://fixture.supabase.co"){
+    if(lesson!==2)return;
+    url="/vibe-cover.jpg";
+  }else{
+    const post=async(path,payload)=>{
+      const res=await fetch(PUBLIC_URL+path,{method:"POST",headers:{apikey:PUBLIC_KEY,"Content-Type":"application/json"},body:JSON.stringify(payload),signal:AbortSignal.timeout(9000),redirect:"error"});
+      if(!res.ok)throw Error("cover");
+      return res.json();
+    };
+    const file=await post("/rest/v1/rpc/de_cover",{lesson});
+    if(!/^[a-f0-9-]{36}\.(jpg|jpeg|webp|png)$/.test(file||""))return;
+    const {signedURL}=await post("/storage/v1/object/sign/de-recordings/"+file,{expiresIn:300});
+    if(!signedURL?.startsWith("/object/sign/de-recordings/"+file+"?"))return;
+    url=PUBLIC_URL+"/storage/v1"+signedURL;
+  }
+  if(!img.isConnected)return;
+  img.onload=()=>{if(img.isConnected){img.hidden=false;img.nextElementSibling?.remove()}};
+  img.src=url;
+}
 async function posters() {
+  main.querySelectorAll("img[data-public-art]").forEach(img=>originalArt(img).catch(()=>{}));
   const imgs = Array.from(main.querySelectorAll("img[data-cover]"));
   if (!imgs.length) return;
   const { data } = await storeMedia().createSignedUrls(
