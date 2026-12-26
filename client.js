@@ -2370,7 +2370,7 @@ async function act(k, d, el) {
   if (k === "refresh") return checkUpdate();
   if (k === "join") return sync(k, d, "entry");
   if (!state?.me) return;
-  if(k==="outList"||k==="outSend"||k.startsWith("outCheck:"))return outbound(k,d);
+  if(k==="outList"||k==="outSave"||k==="outSend"||k.startsWith("outCheck:"))return outbound(k,d);
   if(k==="priceSet" && state.me.admin && d){
     const {error}=await db.rpc("de_course_settings",{pid:Number(d.pid),amount:Number(d.amount),details:d.details});
     if(error)throw error;
@@ -2844,14 +2844,18 @@ function payoutPanel(){
   return payoutOwner() ? '<details><summary>Snippe · Payout</summary><p>'+
     tr("Owner only. Sign in with 2FA within 10 minutes. Only preapproved destinations are allowed.",
        "Kwa mmiliki pekee. Ingia kwa 2FA ndani ya dakika 10. Tumia akaunti iliyoidhinishwa tu.")+
-    '</p>'+btn("outList",tr("View payouts","Angalia fedha zinazotoka"),"wide soft")+
+    '</p>'+btn("outList",tr("Owner settings & payouts","Mipangilio ya Owner na Payout"),"wide soft")+
     '<div id="outLedger" aria-live="polite"></div></details>' : "";
 }
 async function outbound(k,d){
   const panel=$("#outLedger"),actor=user?.id,stamp=authEpoch;
   if(!panel||!payoutOwner())return;
   let payload={op:"list"};
-  if(k==="outSend"){
+  if(k==="outSave"){
+    const limit=Number(d.limit);
+    if(!confirm(tr("Set the combined 24-hour payout limit to ","Weka kikomo cha simu na benki kwa saa 24 kuwa ")+money(limit)+"?"))return;
+    payload={op:"save",limit,revision:Number(d.revision)};
+  }else if(k==="outSend"){
     const amount=Number(d.amount),id=d.id,channel=d.bank.trim()?"bank":"mobile";
     if(!confirm([tr("Send via Snippe? Fees may apply.","Tuma kupitia Snippe? Ada zinaweza kutozwa."),
       money(amount),d.name,d.bank||tr("Mobile money","Simu"),d.account].join("\n")))return;
@@ -2868,23 +2872,36 @@ async function outbound(k,d){
       if(!r.ok)throw Error(String(r.status));
       return r.json();
     };
-    if(payload.op!=="list")await call(payload);
+    if(["send","check"].includes(payload.op))await call(payload);
+    const settings=await call(payload.op==="save"?payload:{op:"settings"});
+    if(!same())return;
     const rows=await call({op:"list"});
     if(!same())return;
     const labels={review:tr("Verify with Snippe before any retry","Hakiki na Snippe kabla ya kujaribu tena"),
       pending:tr("Pending","Inasubiri"),completed:tr("Completed","Imekamilika"),failed:tr("Failed","Imeshindikana")};
-    panel.innerHTML=rows.map(r=>'<article><b>'+money(r.amount)+'</b> · '+esc(r.channel)+' ••••'+esc(r.suffix)+
+    const {limit,revision,remaining,mobile,bank}=settings;
+    if(![limit,revision,remaining].every(x=>Number.isSafeInteger(x)&&x>=0))throw Error();
+    panel.innerHTML='<article><h3>'+tr("Owner settings","Mipangilio ya Owner")+'</h3>'+
+      '<form data-op="outSave"><label>'+tr("Mobile + bank · rolling 24 hours (TZS)","Simu na benki · saa 24 zilizopita (TSh)")+
+      '<input type="number" inputmode="numeric" name="limit" required min="0" step="1" max="2147483647" value="'+limit+'"></label>'+
+      '<input type="hidden" name="revision" value="'+revision+'">'+
+      '<small>'+tr("Zero stops new payouts. Provider fees excluded.","Sifuri husimamisha maombi mapya. Ada hazihesabiwi.")+'</small>'+
+      '<button type="submit" class="wide soft">'+tr("Save limit","Hifadhi kikomo")+'</button></form>'+
+      '<p>'+tr("Remaining","Kiasi kilichobaki")+' · '+money(remaining)+'</p>'+
+      (!mobile||!bank?'<small>'+tr("Configuration incomplete","Mipangilio haijakamilika")+' · '+[!mobile&&tr("Mobile","Simu"),!bank&&tr("Bank","Benki")].filter(Boolean).join(", ")+'</small>':"")+'</article>';
+    if(payload.op==="save")notice(tr("Limit saved","Kikomo kimehifadhiwa"));
+    panel.innerHTML+=rows.map(r=>'<article><b>'+money(r.amount)+'</b> · '+esc(r.channel)+' ••••'+esc(r.suffix)+
       '<p>'+esc(labels[r.status])+'</p><small style="overflow-wrap:anywhere">'+dt(r.created_at)+' EAT · '+esc(r.ref||r.request_id)+'</small>'+
       (r.status==="pending"?btn("outCheck:"+esc(r.request_id),tr("Check status","Kagua hali")):"")+'</article>').join("")||
       '<p>'+tr("No payouts yet.","Bado hakuna fedha zilizotumwa.")+'</p>';
-    if(rows.some(r=>["pending","review"].includes(r.status)))return;
+    if(!remaining||(!mobile&&!bank)||rows.some(r=>["pending","review"].includes(r.status)))return;
     const field=(name,label,attrs="")=>'<label>'+label+'<input name="'+name+'" '+attrs+'></label>';
     panel.innerHTML+='<form data-op="outSend" autocomplete="off">'+
       '<input type="hidden" name="id" value="'+crypto.randomUUID()+'">'+
       field("name",tr("Approved recipient","Jina la mpokeaji"),"required")+
       field("bank",tr("Bank code · leave blank for mobile","Kodi ya benki · acha wazi kwa simu"))+
       field("account",tr("Phone (255…) or account number","Simu (255…) au namba ya akaunti"),'inputmode="numeric" required pattern="[0-9]+"')+
-      field("amount",tr("Amount (TZS)","Kiasi (TSh)"),'type="number" min="1" step="1" required')+
+      field("amount",tr("Amount (TZS)","Kiasi (TSh)"),'type="number" min="1" step="1" max="'+remaining+'" required')+
       '<button class="wide" type="submit">'+tr("Review payout","Hakiki kabla ya kutuma")+'</button></form>';
   }catch(e){
     if(same())panel.textContent=e.message==="503"?tr("Payouts are disabled.","Huduma ya kutoa fedha haijawashwa."):

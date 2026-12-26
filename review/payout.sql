@@ -8,9 +8,16 @@ create table cp_private.payouts(
 );
 alter table cp_private.payouts enable row level security;
 revoke all on cp_private.payouts from public,anon,authenticated;
+create table cp_private.payout_limits(
+ revision bigint generated always as identity primary key,
+ actor uuid not null, limit_tzs integer not null check(limit_tzs>=0),
+ changed_at timestamptz not null default clock_timestamp()
+);
+alter table cp_private.payout_limits enable row level security;
+revoke all on cp_private.payout_limits from public,anon,authenticated;
 create function public.de_payout(token text,op text,p jsonb) returns jsonb
 language plpgsql security definer set search_path='' as $$
-declare r cp_private.payouts; uid uuid:=auth.uid(); cap integer; 
+declare r cp_private.payouts; uid uuid:=auth.uid(); cap integer; rev bigint; used bigint; 
 begin
  if not exists(select from cp_private.gateway where digest=sha256(convert_to(token,'UTF8')))
  or public.de_access() is not true or auth.jwt()->>'aal' is distinct from 'aal2'
@@ -18,14 +25,28 @@ begin
  join auth.sessions s on s.user_id=u.id where u.id=uid and u.deleted_at is null and u.email_confirmed_at is not null
  and s.id=(auth.jwt()->>'session_id')::uuid and s.created_at>now()-interval '10 minutes')
  then raise exception 'forbidden'; end if;
+ if op in ('settings','save','claim') then
+  perform pg_advisory_xact_lock(815713,8001);
+  select revision,limit_tzs into rev,cap from cp_private.payout_limits order by revision desc limit 1;
+  cap:=coalesce(cap,0);
+  rev:=coalesce(rev,0);
+  if op='save' then
+   if (p->>'revision')::bigint is distinct from rev then raise exception 'stale'; end if;
+   insert into cp_private.payout_limits(actor,limit_tzs) values(uid,(p->>'limit')::integer)
+    returning revision,limit_tzs into rev,cap;
+  end if;
+  select coalesce(sum(amount),0) into used from cp_private.payouts
+   where created_at>now()-interval '24 hours' and status<>'failed';
+  if op<>'claim' then
+   return jsonb_build_object('limit',cap,'revision',rev,'used',used,'remaining',greatest(0,cap-used));
+  end if;
+ end if;
  if op='list' then
   return coalesce((select jsonb_agg(to_jsonb(t) order by created_at desc) from
   (select request_id,amount,channel,suffix,ref,status,created_at from cp_private.payouts where actor=uid order by created_at desc limit 20)t),'[]'::jsonb);
  elsif op='claim' then
-  perform pg_advisory_xact_lock(815713,8001);
-  cap:=(p->>'cap')::integer;
-  if cap is null or exists(select from cp_private.payouts where status in ('review','pending') or created_at>now()-interval '1 minute')
-   or (select coalesce(sum(amount),0) from cp_private.payouts where created_at>now()-interval '24 hours' and status<>'failed')+(p->>'amount')::integer>cap
+  if cap=0 or exists(select from cp_private.payouts where status in ('review','pending') or created_at>now()-interval '1 minute')
+   or used+(p->>'amount')::integer>cap
    then raise exception 'hold'; end if;
   insert into cp_private.payouts(request_id,actor,amount,channel,suffix)
   values ((p->>'id')::uuid,uid,(p->>'amount')::integer,p->>'channel',p->>'suffix') returning * into r;

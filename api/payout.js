@@ -27,9 +27,8 @@ module.exports=async function payout(req,res) {
   if(req.method!=="POST" || !/^application\/json(?:;|$)/i.test(req.headers["content-type"]||"") ||
      !/^Bearer \S+$/.test(req.headers.authorization||"") || req.headers.origin!==env.CP_SITE || !env.CP_SITE)
     return deny(403,"denied");
-  const key=env.SNIPPE_PAYOUT_API_KEY, cap=Number(env.DE_PAYOUT_LIMIT_TZS);
-  if(env.DE_PAYOUT_ENABLED!=="yes" || !key || key===env.SNIPPE_API_KEY || !env.CP_GATEWAY_TOKEN ||
-    !Number.isSafeInteger(cap) || cap<=0 || cap>2147483647) return deny(503,"disabled");
+  const key=env.SNIPPE_PAYOUT_API_KEY;
+  if(!env.CP_GATEWAY_TOKEN) return deny(503,"disabled");
   const {op,id,amount,channel,account,name,bank}=req.body||{};
   const rpc=(op,p={})=>request(env.SUPABASE_URL+"/rest/v1/rpc/de_payout",{
     Authorization:req.headers.authorization,apikey:env.SUPABASE_PUBLISHABLE_KEY,
@@ -37,7 +36,17 @@ module.exports=async function payout(req,res) {
   const headers={Authorization:"Bearer "+key,"Content-Type":"application/json"};
   let claimed=false;
   try {
+    if(op==="settings"||op==="save"){
+      const {limit,revision}=req.body;
+      if(op==="save" && (![limit,revision].every(x=>Number.isSafeInteger(x)&&x>=0)||limit>2147483647))
+        return deny(400,"invalid");
+      const settings=await rpc(op,op==="save"?{limit,revision}:{});
+      const ready=Boolean(env.DE_PAYOUT_ENABLED==="yes"&&key&&key!==env.SNIPPE_API_KEY&&env.DE_PAYOUT_NAME);
+      return res.json({...settings,mobile:ready&&/^255[67]\d{8}$/.test(env.DE_PAYOUT_PHONE),
+        bank:ready&&!!env.DE_PAYOUT_BANK&&/^\d{5,32}$/.test(env.DE_PAYOUT_ACCOUNT)});
+    }
     if(op==="list")return res.json(await rpc("list"));
+    if(!key||key===env.SNIPPE_API_KEY||(op==="send"&&env.DE_PAYOUT_ENABLED!=="yes"))return deny(503,"disabled");
     if(!["send","check"].includes(op)||typeof id!=="string"||!/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(id))
       return deny(400,"invalid");
     let row=op==="check"?await rpc("get",{id}):null;
@@ -49,9 +58,9 @@ module.exports=async function payout(req,res) {
        (!mobile && !env.DE_PAYOUT_BANK) || !env.DE_PAYOUT_NAME)return deny(503,"disabled");
     if(op==="send") {
       if(!["bank","mobile"].includes(channel)||account!==target||name!==env.DE_PAYOUT_NAME||
-        (!mobile && bank!==env.DE_PAYOUT_BANK)||!Number.isSafeInteger(amount)||amount<1||amount>cap||
+        (!mobile && bank!==env.DE_PAYOUT_BANK)||!Number.isSafeInteger(amount)||amount<1||amount>2147483647||
         req.body.confirm!==id)return deny(400,"invalid");
-      row=await rpc("claim",{id,amount,cap,channel,suffix:target.slice(-4)});
+      row=await rpc("claim",{id,amount,channel,suffix:target.slice(-4)});
       if(row?.status!=="review"||row.request_id!==id||row.amount!==amount||row.channel!==channel)throw Error();
       claimed=true;
       const result=await request(base+"/send",{...headers,"Idempotency-Key":id},

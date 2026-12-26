@@ -100,25 +100,37 @@ with sync_playwright() as p:
                 page.locator(".stats").wait_for()
                 assert page.locator(".stats article").count()==3
                 transfers=[]
+                limits=[0]
                 def payout(route):
                     payload=route.request.post_data_json
+                    if payload['op'] in ['save','settings']:
+                        if payload['op']=='save':
+                            assert payload['revision']==len(limits)-1
+                            limits.append(payload['limit'])
+                        return route.fulfill(json=dict(limit=limits[-1],revision=len(limits)-1,remaining=limits[-1],mobile=True,bank=True))
                     if payload['op']=='send':
                         transfers.append(payload)
                     route.fulfill(json=[dict(request_id=x['id'],amount=x['amount'],channel=x['channel'],suffix='0000',ref='test_transfer',status='pending',created_at=iso(0)) for x in transfers])
                 page.route("**/api/payout",payout)
                 page.locator("summary",has_text="Payout").click()
                 click("outList")
+                page.fill("#outLedger [name=limit]","10000")
+                assert not page.locator("form[data-op=outSend]").count()
+                page.once("dialog",lambda dlg:dlg.accept())
+                page.click("form[data-op=outSave] button")
+                page.wait_for_selector("form[data-op=outSend]")
+                assert limits==[0,10000]
                 for field,value in [('name','Fixture'),('account','255700000000'),('amount','5000')]:
                     page.fill("#outLedger [name="+field+"]",value)
                 check_layout(page,(width,"payout"))
                 page.once("dialog",lambda dlg:dlg.dismiss())
-                page.click("#outLedger button")
+                page.click("form[data-op=outSend] button")
                 assert not transfers
                 page.once("dialog",lambda dlg:dlg.accept())
-                page.click("#outLedger button")
+                page.click("form[data-op=outSend] button")
                 page.locator("#outLedger [data-action^=outCheck]").wait_for()
                 assert len(transfers)==1 and transfers[0]['confirm']==transfers[0]['id']
-                assert not page.locator("#outLedger form").count()
+                assert not page.locator("form[data-op=outSend]").count()
                 page.locator("summary",has_text="Payout").click()
                 if width in [390,960,1280] and os.environ.get("DE_SCREENSHOTS"):
                     page.screenshot(path=f"tmp/admin-{width}.png",full_page=True)

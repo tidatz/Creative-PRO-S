@@ -2,7 +2,7 @@ import handler from "./api/payout.js";
 import assert from "node:assert/strict";
 export async function testPayout(db,as,id){
  const origin='https://fixture.invalid';
- Object.assign(process.env,{CP_SITE:origin,SUPABASE_URL:origin,CP_GATEWAY_TOKEN:'fixture',SNIPPE_PAYOUT_API_KEY:'fixture-out',DE_PAYOUT_LIMIT_TZS:'10000',DE_PAYOUT_PHONE:'255700000000',DE_PAYOUT_NAME:'Fixture',DE_PAYOUT_BANK:'ABSA',DE_PAYOUT_ACCOUNT:'0000000000',DE_PAYOUT_ENABLED:'no'});
+ Object.assign(process.env,{CP_SITE:origin,SUPABASE_URL:origin,CP_GATEWAY_TOKEN:'fixture',SNIPPE_PAYOUT_API_KEY:'fixture-out',DE_PAYOUT_PHONE:'255700000000',DE_PAYOUT_NAME:'Fixture',DE_PAYOUT_BANK:'ABSA',DE_PAYOUT_ACCOUNT:'0000000000',DE_PAYOUT_ENABLED:'no'});
  const original=global.fetch;
  let sends=0,scenario='pending',sent;
  global.fetch=async(url,opts)=>{
@@ -33,14 +33,22 @@ export async function testPayout(db,as,id){
  process.env.DE_PAYOUT_ENABLED='yes';
  assert.equal((await run(send)).code,409);
  await db.exec("set cp.aal='aal2'");
- await as(3);assert.equal((await run(send)).code,409);
+ const save={op:'save',limit:10000,revision:0};
+ await as(3);assert.equal((await run(save)).code,409);assert.equal((await run(send)).code,409);
  await as(2);
  assert.equal((await run(send)).code,409);
  await as(1);
  await assert.rejects(db.query("select * from cp_private.payouts"));
  await assert.rejects(db.query("select public.de_payout('bad','list','{}')"));
  assert.equal((await run(send,'https://other.invalid')).code,403);
- for(const patch of [{account:'255700000001'},{confirm:null},{amount:0},{amount:11000}])assert.equal((await run({...send,...patch})).code,400);
+ const settings=()=>run({op:'settings'}).then(r=>r.value);
+ assert.equal((await settings()).limit,0);
+ assert.equal((await run({...send,cap:10000})).code,409);
+ for(const limit of [-1,1.1,'10000',2147483648])assert.equal((await run({...save,limit})).code,400);
+ assert.equal((await run(save)).value.remaining,10000);
+ assert.equal((await run(save)).code,409);
+ assert.equal((await run({...send,amount:11000,cap:99999})).code,409);
+ for(const patch of [{account:'255700000001'},{confirm:null},{amount:0}])assert.equal((await run({...send,...patch})).code,400);
  assert.equal(sends,0);
  const pair=await Promise.all([run(send),run(send)]);
  assert.equal(pair.filter(r=>r.value.status==='pending').length,1);
@@ -53,6 +61,9 @@ export async function testPayout(db,as,id){
  assert.equal((await run(check)).value.status,'completed');
  scenario='failed';
  assert.equal((await run(check)).value.status,'completed');
+ assert.equal((await settings()).remaining,5000);
+ assert.equal((await run({...save,revision:1,limit:0})).value.remaining,0);
+ assert.equal((await run({...save,revision:2})).value.remaining,5000);
  const advance=()=>db.exec("reset role;update cp_private.payouts set created_at=now()-interval '2 minutes';set role authenticated");
  await advance();
  const bank={...send,channel:'bank',account:'0000000000',bank:'ABSA',id:id(5),confirm:id(5)};
