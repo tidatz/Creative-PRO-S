@@ -14,6 +14,7 @@ def respond(route):
         token=enc({"alg":"HS256"})+"."+enc({"exp":int(time.time())+3600,"aal":"aal1"})+".YWJj"
         v=dict(access_token=token,refresh_token="test",token_type="bearer",expires_in=3600,user=user)
     elif "/cp_messages" in url:v=msg[::-1]
+    elif "/cp_active" in url:v=True
     elif "/cp_app" in url:v=dict(me=dict(name="Juma",admin=False,expires="2099-01-01"),active=True,sessions=[],payments=[])
     elif "/de_chat" in url:
         op=r.post_data_json["op"];d=r.post_data_json["data"];p=d.get("peer");ops.append(op)
@@ -151,4 +152,4 @@ with sync_playwright() as pw:
         a.click("#hang");c.click("#hang")
         assert not errors,errors
         print("PASS group controls and cleanup; errors:",errors)
-    finally: print(ops[-22:],errors, [v["sdp"].count("a=candidate") for dic in signal.values() for v in dic.values()],a.locator("#room").inner_text(), c.locator("#room").inner_text(),flush=True)
+    finally: print(ops[-22:],errors, [v["sdp"].count("a=candidate") for dic in signal.values() for v in dic.values()],a.locator("#room").count(), c.locator("#room").count(),flush=True)

@@ -373,14 +373,44 @@ async function openSecurity() {
   screen = "security";
   render();
 }
+// Clear cached paid data, including dialogs and media, before any network retry.
+function lockPaid() {
+  if (!state?.me || (!state.active && !state.me.admin)) return;
+  authEpoch++;
+  activeTransfer?.();
+  document.querySelectorAll("dialog").forEach(x => {x.close(); x.replaceChildren()});
+  draft = edit = chosen = undefined;
+  state = {me:{...state.me, admin:false, owner:false}, active:false,
+           sessions:[], payments:[], viewing:{}, members:[]};
+  screen = "home";
+  render();
+  notice(tr("Access paused. Refresh to verify membership.", "Huduma zimesitishwa. Bonyeza Refresh kuhakiki uanachama."));
+}
+function expirePaid() {
+  if (state?.active && !state.me?.admin && Date.parse(state.me?.expires) <= Date.now()) lockPaid();
+}
+setInterval(expirePaid, 1000);
+window.addEventListener("offline", lockPaid);
 async function checkAccess() {
+  expirePaid();
   if (document.hidden || !state?.me || !db || busy || checkingAccess) return;
   checkingAccess = true;
   try {
-    await rpc("check_access");
+    const snapshot = state;
+    if (snapshot.me.admin) {
+      const fresh = await rpc();
+      if (state === snapshot && (!fresh?.me?.admin || !fresh.active)) lockPaid();
+    } else {
+      await rpc("check_access");
+      if (state === snapshot && snapshot.active) {
+        const result = await db.rpc("cp_active");
+        if (state === snapshot && (result.error || result.data !== true)) lockPaid();
+      }
+    }
   } catch (e) {
     if (/account_blocked|session_revoked|confirm_email/.test(e.message || "")) fail(e);
     else if (e.message?.includes("need_mfa")) await init().catch(fail);
+    else if (e.message !== "session_changed") lockPaid();
   } finally {
     checkingAccess = false;
   }
@@ -388,6 +418,7 @@ async function checkAccess() {
 document.addEventListener("visibilitychange", checkAccess);
 setInterval(checkAccess, 30000);
 
+let resendAfter = 0;
 function auth() {
   if (screen === "resend")
     return (
@@ -1998,6 +2029,9 @@ async function act(k, d, el) {
   if (k.startsWith("end:")) return;
   if (k === "resend") {
     if (!d) return;
+    const remaining = Math.ceil((resendAfter - Date.now()) / 1000);
+    if (remaining > 0) return notice(tr("Try again in " + remaining + " seconds.", "Jaribu tena baada ya sekunde " + remaining + "."));
+    resendAfter = Date.now() + 60000;
     const { error } = await db.auth.resend({
       type: "signup",
       email: d.email.trim(),
@@ -2528,11 +2562,8 @@ window.goBack = () => {
 };
 setInterval(() => {
   if (!document.hidden && $("#messages") && !busy) {
-    if (!state.me.admin && Date.parse(state.me.expires) <= Date.now()) {
-      state.active = false;
-      state.sessions = [];
-      render();
-    } else messages();
+    expirePaid();
+    if (state?.active) messages();
   }
 }, 15000);
 let paymentDraft = null;

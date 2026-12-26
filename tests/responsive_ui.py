@@ -143,6 +143,21 @@ with sync_playwright() as p:
             check_layout(page, (width,admin,"billing-sw"))
             click("home")
             check_layout(page, (width,admin,"home-sw"))
+            page.locator(".panels").wait_for()
+            page.wait_for_function("!document.querySelector('[aria-busy=true]')")
+            if admin:
+                data["me"]["admin"]=False
+                data["me"]["owner"]=False
+                page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+            elif width == 320:
+                page.evaluate("Date.now=()=>new Date().getTime()+365*86400000")
+            elif width == 390:
+                page.evaluate("window.dispatchEvent(new Event('offline'))")
+            else:
+                page.route("https://*.supabase.co/rest/v1/rpc/cp_active",lambda r:r.fulfill(json=False,headers={"Access-Control-Allow-Origin":"*"}))
+                page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+            page.wait_for_function("!document.querySelector('[data-kind=membership]') && document.body.innerText.includes('Huduma zimesitishwa')")
+            assert not page.locator('a[href="https://example.org/live"],video,.stats').count()
             assert not errors, (width, admin, errors)
             print("PASS",width,"admin" if admin else "member",flush=True)
             page.close()

@@ -24,14 +24,19 @@ const headers = () => ({
   Authorization: "Bearer " + env.SNIPPE_API_KEY,
   "Content-Type": "application/json",
 });
+function validRef(ref) {
+  return typeof ref === "string" && /^[a-zA-Z0-9_-]{5,100}$/.test(ref);
+}
 async function verify(reference, who) {
-  if (!/^[a-zA-Z0-9_-]{5,100}$/.test(reference || "")) throw Error();
+  if (!validRef(reference)) throw Error();
   const p = await gateway("lookup", { reference, who });
+  if (p.ref !== reference || !p.request_id || (who && p.member !== who)) throw Error();
   if (p.status !== "Inasubiri") return p.status;
   const { data } = await call(payment + "/" + reference, {
     headers: headers(),
   });
-  if (data.reference !== reference) throw Error();
+  if (data.reference !== reference ||
+      (data.metadata?.order_id != null && data.metadata.order_id !== p.request_id)) throw Error();
   if (["expired", "failed"].includes(data.status))
     return (await gateway("settle", { reference, result: data.status })).status;
   if (data.status === "pending") return p.status;
@@ -114,10 +119,12 @@ module.exports = async function handler(req, res) {
     });
     if (allowed !== true) return send(403, "login");
     const who = user.id;
+    if (!req.body || typeof req.body !== "object" || Array.isArray(req.body)) return send(400,"details");
     const { phone, first, last, ref } = req.body;
+    if (ref != null && !validRef(ref)) return send(400,"details");
     if (ref) return send(200, await verify(ref, who));
     if (
-      !/^255[67]\d{8}$/.test(phone) ||
+      typeof phone !== "string" || !/^255[67]\d{8}$/.test(phone) ||
       ![first, last].every(
         (x) => typeof x === "string" && x.trim() && x.length < 60,
       )
@@ -148,7 +155,8 @@ module.exports = async function handler(req, res) {
       throw e;
     }
     const reference = created.data?.reference;
-    if (!reference) throw Error();
+    if (!validRef(reference) ||
+        (created.data.metadata?.order_id != null && created.data.metadata.order_id !== p.request_id)) throw Error();
     await gateway("bind", { who, request: p.request_id, reference });
     return send(200, "Inasubiri");
   } catch {
