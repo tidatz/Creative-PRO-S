@@ -94,7 +94,11 @@ with sync_playwright() as p:
             page.locator("form button:not([type])").first.click()
             page.locator("nav").wait_for()
             check_layout(page, (width,admin,"dashboard"))
+            assert page.locator("h1").first.inner_text() in ("Courses","Kozi")
+            assert page.locator(".grid article").count()>0
             if admin:
+                click("admin")
+                page.locator(".stats").wait_for()
                 assert page.locator(".stats article").count()==3
                 assert "8,000" in page.locator("details").filter(has_text="Monthly revenue").text_content()
                 if width in [390,960,1280] and os.environ.get("DE_SCREENSHOTS"):

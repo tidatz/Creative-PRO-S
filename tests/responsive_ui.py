@@ -92,7 +92,11 @@ with sync_playwright() as p:
             page.locator("form button:not([type])").first.click()
             page.locator("nav").wait_for()
             check_layout(page, (width,admin,"dashboard"))
+            assert page.locator("h1").first.inner_text() in ("Courses","Kozi")
+            assert page.locator(".grid article").count()>0
             if admin:
+                click("admin")
+                page.locator(".stats").wait_for()
                 assert page.locator(".stats article").count()==3
                 if width in [390,960,1280] and os.environ.get("DE_SCREENSHOTS"):
                     page.screenshot(path=f"tmp/admin-{width}.png",full_page=True)

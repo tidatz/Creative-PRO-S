@@ -3,8 +3,8 @@ let groupChat;
 import { en, t, change, localize } from "./language.js";
 import { englishTerms } from "./terms.js";
 import { version, terms } from "./terms.js";
-import { welcome } from "./welcome.js";
-let leaveWelcome, sdk;
+
+let sdk;
 import glyph from "./glyph.json";
 const $ = (x) => document.querySelector(x),
   main = $("main"),
@@ -76,7 +76,7 @@ let db,
   authEpoch = 0,
   busy = false,
   edit,
-  filter = "up",
+  filter = "replays",
   mode = "login";
 const tabs = [
   ["home", "home", "Mwanzo"],
@@ -441,7 +441,7 @@ function auth() {
       "</section>"
     );
   const reg = screen === "register";
-  return `<section class="sign"><div class="photo ${reg ? "join" : "login"}"></div><div class="fields"><h1>${reg ? "Fungua akaunti" : "Karibu tena"}</h1>${googleButton()}<p class="divider">au kwa barua pepe</p>${form(screen, (reg ? input("name", "Jina kamili", "text", "", 'placeholder="Jina lako" required minlength=2 maxlength=60 autocomplete=name') : "") + input("email", "Barua pepe", "email", "", 'required placeholder="Barua pepe" autocomplete=email') + input("password", "Nenosiri", "password", "", 'required minlength=8 placeholder="Angalau herufi 8" autocomplete=' + (reg ? "new-password" : "current-password")) + (reg ? input("confirm", "Thibitisha nenosiri", "password", "", 'required placeholder="Rudia nenosiri" autocomplete=new-password') : "") + '<div class="line">' + "" + (reg ? "" : btn("forgot", "Umesahau nenosiri?", "clear eye")) + "</div>" + (reg ? agreement() : '<label class="remember"><input type="checkbox" name="remember" checked> ' + tr("Keep me signed in", "Nikumbuke kwenye kifaa hiki") + "</label>"), reg ? "Jisajili" : "Ingia")}<div class="switch">${reg ? "Una akaunti?" : "Huna akaunti?"} ${btn(reg ? "login" : "register", reg ? "Ingia" : "Jisajili", "clear")}</div>${reg ? "" : btn("emailCheck", tr("Resend confirmation", "Tuma uthibitisho tena"), "clear wide")}${btn("privacy", tr("Privacy policy", "Sera ya faragha"), "wide clear")}</div></section>`;
+  return `<section class="sign"><div class="photo ${reg ? "join" : "login"}"></div><div class="fields"><h1>${reg ? "Fungua akaunti" : tr("Sign in to your courses","Ingia kwenye kozi")}</h1>${reg ? "" : "<p>"+tr("TSh 2,000 per calendar month. No automatic charges.","TSh 2,000 kwa mwezi wa kalenda. Hakuna makato ya moja kwa moja.")+"</p>"}${googleButton()}<p class="divider">au kwa barua pepe</p>${form(screen, (reg ? input("name", "Jina kamili", "text", "", 'placeholder="Jina lako" required minlength=2 maxlength=60 autocomplete=name') : "") + input("email", "Barua pepe", "email", "", 'required placeholder="Barua pepe" autocomplete=email') + input("password", "Nenosiri", "password", "", 'required minlength=8 placeholder="Angalau herufi 8" autocomplete=' + (reg ? "new-password" : "current-password")) + (reg ? input("confirm", "Thibitisha nenosiri", "password", "", 'required placeholder="Rudia nenosiri" autocomplete=new-password') : "") + '<div class="line">' + "" + (reg ? "" : btn("forgot", "Umesahau nenosiri?", "clear eye")) + "</div>" + (reg ? agreement() : '<label class="remember"><input type="checkbox" name="remember" checked> ' + tr("Keep me signed in", "Nikumbuke kwenye kifaa hiki") + "</label>"), reg ? "Jisajili" : "Ingia")}<div class="switch">${reg ? "Una akaunti?" : "Huna akaunti?"} ${btn(reg ? "login" : "register", reg ? "Ingia" : "Jisajili", "clear")}</div>${reg ? "" : btn("emailCheck", tr("Resend confirmation", "Tuma uthibitisho tena"), "clear wide")}${btn("privacy", tr("Privacy policy", "Sera ya faragha"), "wide clear")}</div></section>`;
 }
 function filters(kind) {
   return (
@@ -1532,10 +1532,10 @@ function dashboard() {
     case "sessions":
       return (
         "<h1>" +
-        (filter === "up" ? "Ratiba ya vipindi" : "Vipindi vilivyopita") +
+        (filter === "up" ? "Ratiba ya vipindi" : tr("Courses","Kozi")) +
         '</h1><p>Saa za Tanzania</p><div class="tabs">' +
         btn("up", "Ratiba", filter === "up" ? "dark" : "soft") +
-        btn("replays", "Rekodi", filter === "replays" ? "dark" : "soft") +
+        btn("replays", tr("Courses","Kozi"), filter === "replays" ? "dark" : "soft") +
         "</div>" +
         filters("kipindi kwa mada") +
         '<section class="grid">' +
@@ -1777,17 +1777,7 @@ function switchLanguage() {
   scrollTo(0, y);
 }
 function draw() {
-  leaveWelcome?.();
-  leaveWelcome = null;
-  if (screen === "welcome" && !state?.me && !user) {
-    stop();
-    leaveWelcome = welcome(main, brand);
-    try {
-      localStorage.setItem("de:intro", "seen");
-    } catch {}
-    scrollTo(0, 0);
-    return;
-  }
+  if (screen === "welcome" && !user) screen = "login";
   if (screen === "pay") {
     checkService();
     setTimeout(reconcile, 500);
@@ -1850,7 +1840,7 @@ function draw() {
         "</div>"
       : user
         ? btn("logout", "Toka", "clear")
-        : btn("start", "Mwanzo", "soft")) +
+        : screen === "login" ? '<a class="soft" download href="/download/DigitalElites.apk">'+tr("Android APK","Pakua APK")+'</a>' : btn("start", "Mwanzo", "soft")) +
     "</header>" +
     (ready
       ? dashboard() +
@@ -1859,7 +1849,7 @@ function draw() {
           .map(([k, i, t]) =>
             btn(
               k,
-              ic((k === "pay" ? "card" : i) + "-outline") + t,
+              ic((k === "pay" ? "card" : i) + "-outline") + (k==="sessions"?tr("Courses","Kozi"):t),
               k === screen || (screen === "course" && k === "sessions")
                 ? "on"
                 : "",
@@ -1932,9 +1922,10 @@ async function sync(op = "read", data = {}, dest = screen) {
   const current = epoch;
   const next = await rpc(op, data);
   if (current !== epoch) return;
-  const stateBefore = state?.me;
+
   state = next;
-  screen = dest === "home" && next.me?.admin && !stateBefore ? "admin" : dest;
+  if (dest === "entry") filter = "replays";
+  screen = dest === "entry" ? "sessions" : dest;
   render();
 }
 async function init() {
@@ -1963,7 +1954,7 @@ async function init() {
       const update=JSON.parse(sessionStorage.getItem("de:update")||"null");
       sessionStorage.removeItem("de:update");
       const resume=update?.id===user.id && tabs.some(([key])=>key===update.tab);
-      await sync("read", {}, resume?update.tab:"home");
+      await sync("read", {}, resume?update.tab:"entry");
       if(resume)notice(update.release===DE_BUILD?tr("Update installed.","App imesasishwa."):tr("Refresh again to check the version.","Gusa tena kusasisha toleo."));
       const ok =
         user.user_metadata?.de_terms === version ||
@@ -1978,7 +1969,7 @@ async function init() {
         name?.length >= 2 &&
         name.length <= 60
       )
-        await sync("join", { name, terms: version }, "home");
+        await sync("join", { name, terms: version }, "entry");
     } catch (e) {
       if (e.message?.includes("need_mfa")) return;
       if (/account_blocked|session_revoked|confirm_email|session_changed|removed/.test(e.message || "")) throw e;
@@ -2177,7 +2168,7 @@ async function act(k, d, el) {
     return notice("Nenosiri limebadilishwa.");
   }
   if (k === "start") {
-    if (user && state?.me) screen = "home";
+    if (user && state?.me) {filter="replays";screen="sessions"}
     else screen = "welcome";
     return render();
   }
@@ -2246,7 +2237,7 @@ async function act(k, d, el) {
     return;
   }
   if (k === "refresh") return checkUpdate();
-  if (k === "join") return sync(k, d, "home");
+  if (k === "join") return sync(k, d, "entry");
   if (!state?.me) return;
   if (k === "charge" || k === "check") {
     const ref = state.payments?.find(
@@ -2463,7 +2454,7 @@ async function act(k, d, el) {
     return render();
   }
   if (["up", "replays", "sessions"].includes(k)) {
-    filter = k === "replays" ? k : "up";
+    filter = k === "up" ? "up" : "replays";
     k = "sessions";
   }
   if (
@@ -2555,7 +2546,7 @@ window.goBack = () => {
     render();
     return true;
   }
-  if (screen === "welcome" || screen === "home" || state?.join) return false;
+  if (screen === "login" || screen === "welcome" || screen === "home" || state?.join) return false;
   screen = user ? (screen === "editor" ? "admin" : "home") : "welcome";
   render();
   return true;
@@ -2688,7 +2679,7 @@ async function boot() {
     stored = !!sessionStore.getItem(
       "sb-" + new URL(PUBLIC_URL).hostname.split(".")[0] + "-auth-token",
     );
-    if (localStorage.getItem("de:intro")) screen = "login";
+
   } catch {
     stored = true;
   }

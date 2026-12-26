@@ -33,9 +33,10 @@ with sync_playwright() as p:
   def click(k):t.locator('[data-action="'+k+'"]').first.click()
   def submit():t.locator('form button:not([type])').first.click()
   def login():
-   click("login");t.fill('[name=email]',u['email']);t.fill('[name=password]','testpass')
+   t.fill('[name=email]',u['email']);t.fill('[name=password]','testpass')
    t.uncheck('[name=remember]');submit()
-  click('login');click('privacy');click('close');click('emailCheck')
+  assert not t.locator('.welcome').count()
+  click('privacy');click('close');click('emailCheck')
   t.fill('[name=email]',u['email']);submit();t.locator('aside').wait_for()
   click('login');click("forgot");t.fill('[name=email]',u['email']);submit()
   t.locator('[name=password]').wait_for()
