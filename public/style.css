@@ -2620,3 +2620,33 @@ button:disabled { opacity: .55; cursor: not-allowed; }
 #room.sharing #screen,#room #mute[aria-pressed=true]{background:#a03027;color:white}
 #room .callTools{position:sticky;bottom:0;background:#232329;padding-block:5px;margin:0}
 #room .callTools button{flex:1;min-width:78px;font-size:13px;line-height:1.15;white-space:normal}
+
+/* Public course directory */
+.deStore {max-width:1140px;padding-bottom:4rem}
+.deStore header {gap:10px;flex-wrap:wrap;border-bottom:1px solid var(--line);margin-bottom:18px}
+.deStore header .brand{margin-right:auto}
+.deStore .lang{position:static;margin:0}
+.deStore h1{font-size:clamp(2rem,5vw,3.5rem);line-height:1.08;letter-spacing:-.045em;margin:10px 0 20px}
+.deStore small{color:#ff9b46;font-weight:740;letter-spacing:.1em;text-transform:uppercase}
+.deStore .deIntro{padding:22px 0 12px}
+.deStore .search{max-width:620px}
+.deList,.deDetail,.deCard:not([hidden]){display:grid;gap:24px}
+.deCard:not([hidden]),.deDetail{grid-template-columns:1fr 1fr;align-items:center;background:#171719;border:1px solid #38373c;padding:clamp(14px,3vw,32px);border-radius:24px}
+.deCard h2{font-size:clamp(24px,3vw,36px);margin:8px 0}
+.deStore p,.deStore li{color:#c9c9d1;line-height:1.6}
+.deStore strong{display:block;margin:16px 0}
+.deGraphic{isolation:isolate;position:relative;overflow:hidden;display:flex;flex-direction:column;justify-content:space-between;align-items:flex-start;min-height:235px;aspect-ratio:1.65;width:100%;padding:7%;border-radius:16px;background:radial-gradient(ellipse at 95% 90%,#f77b37,transparent 47%),linear-gradient(135deg,#27192e,#6038af 75%,#bd748c)}
+.deGraphic:after,.deGraphic:before{content:"";position:absolute;border:1px solid #f3c1ffa8;width:67%;height:160%;border-radius:50%;transform:rotate(39deg);right:-17%;bottom:-65%;box-shadow:0 0 0 12px #ffccff20,0 0 0 24px #ffccff16,0 0 0 40px #fff1;z-index:-1}
+.deGraphic:after{transform:rotate(64deg)}
+.deGraphic span{font:bold 22px monospace;color:#ffbd75}
+.deGraphic b{font-size:clamp(26px,4vw,46px);line-height:1.04;letter-spacing:-.05em;max-width:78%}
+.deGraphic small{font-size:10px;color:white}
+.deJoin,.deStore footer{display:flex;align-items:center;flex-wrap:wrap;gap:16px;margin-top:28px;border-top:1px solid #343438;padding:20px 0}
+.deJoin>div{flex:1 1 320px}
+.deJoin h2,.deJoin p{margin:4px 0}
+.dePitch{max-width:680px;padding:32px 0}
+.deStore :focus-visible{outline:3px solid #ffad6b;outline-offset:4px}
+@media(max-width:720px){.deCard:not([hidden]),.deDetail{grid-template-columns:1fr;gap:18px}.deStore header .brand{flex:1 1 100%}.deStore .lang{margin-left:auto}.deGraphic{min-height:170px}.deJoin button{width:100%}.deStore footer{gap:6px}.deStore footer>*{padding:8px}}
+.deCost{color:#ff9b46;font-weight:750}
+.deBuy{max-width:600px;margin-top:20px}
+.deBuy label{display:block;margin:12px 0}

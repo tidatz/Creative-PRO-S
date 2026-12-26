@@ -86,6 +86,7 @@ with sync_playwright() as p:
             page.route("https://*.supabase.co/**",respond)
             page.route("https://digital-elites.vercel.app/api/payment", lambda r:r.fulfill(json={"status":"ready"},headers={"Access-Control-Allow-Origin":"*"}))
             page.goto("https://creativepros.invalid/index.html")
+            page.click("[data-action=login]")
             def click(action): page.locator('[data-action="'+action+'"]').first.click()
             page.fill("[name=email]",user["email"])
             page.fill("[name=password]","fixture-pass")

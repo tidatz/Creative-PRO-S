@@ -50,6 +50,7 @@ def page(w,android=False):
     t.route_web_socket("**/*",lambda ws:None)
     t.add_init_script("localStorage.setItem('de:intro','seen')")
     t.goto("https://digital-elites.vercel.app/")
+    t.click("[data-action=login]")
     t.fill("[name=email]","test@example.org");t.fill("[name=password]","testpass")
     t.locator("form button:not([type])").first.click()
     t.locator("nav [data-action=chat]").click()

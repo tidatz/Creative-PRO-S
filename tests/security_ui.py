@@ -37,6 +37,7 @@ with sync_playwright() as p:
    t.fill('[name=email]',u['email']);t.fill('[name=password]','testpass')
    t.uncheck('[name=remember]');submit()
   assert not t.locator('.welcome').count()
+  click("login")
   click('privacy');click('close');click('emailCheck')
   t.fill('[name=email]',u['email']);submit();t.locator('aside').wait_for()
   click('login');click("forgot");t.fill('[name=email]',u['email']);submit()
@@ -52,7 +53,7 @@ with sync_playwright() as p:
   t.locator('[data-action=disable2]').wait_for()
   click('language')
   if w==390:t.screenshot(path="securitysw38.png")
-  click('me');click('logout');login()
+  click('me');click('logout');click('login');login()
   t.locator('[name=code]').wait_for();assert not t.locator('nav').count()
   t.fill('[name=code]','123456');submit();t.locator('nav').wait_for()
   assert not errors,errors
