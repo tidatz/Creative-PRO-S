@@ -189,7 +189,7 @@ export async function joinRoom(panel,api,t,notice,video,alive,onEnd,media=naviga
      e.track.onunmute=resume;resume();
     };
     pc.onconnectionstatechange=()=>{label.textContent=p.name+" · "+({connected:t("Live","Moja kwa moja"),failed:(servers.length?t("Reconnect by rejoining","Ondoka ujiunge tena"):t("No connection. TURN unavailable.","Imeshindikana. TURN haipatikani.")),disconnected:t("Disconnected","Imekatika")}[pc.connectionState]||"…")};
-    link={pc,card,remote,label,name:p.name,retried:retry};links.set(p.id,link);
+    link={pc,card,remote,label,name:p.name,retried:retry,started:Date.now()};links.set(p.id,link);
     if(peer<p.id){
      pc.addTrack(audio,stream);
      link.sender=pc.addTransceiver(track()||"video",{direction:"sendrecv"}).sender;
@@ -199,6 +199,10 @@ export async function joinRoom(panel,api,t,notice,video,alive,onEnd,media=naviga
    if(!link.checkAt||Date.now()>=link.checkAt){link.checkAt=Date.now()+5000;showRoute(link)}
    link.remote.classList.toggle("audioOnly",p.video===false);
    const {pc}=link;
+   // A peer that gathered no candidates sends no SDP. Keep listening for a late retry.
+   if(!signal&&!pc.remoteDescription&&!link.retryAt&&Date.now()-link.started>=18000){
+    link.label.textContent=p.name+" · "+t("Waiting for peer. Check network and rejoin if needed.","Inasubiri mwenzako. Kagua mtandao na ujiunge tena ikihitajika.");
+   }
    if(signal&&!pc.remoteDescription&&signal.type===(peer<p.id?"answer":"offer")){
     await pc.setRemoteDescription(signal);
     if(!signal.sdp.includes("a=candidate:"))link.card.querySelector("small").textContent=t("No media route. Rejoin.","Muunganisho umeshindikana. Jiunge tena.");

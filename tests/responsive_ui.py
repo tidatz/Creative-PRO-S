@@ -156,11 +156,20 @@ with sync_playwright() as p:
             if width in [390,960,1280] and not admin and os.environ.get("DE_SCREENSHOTS"):
                 page.screenshot(path=f"tmp/player-{width}.png",full_page=True)
             # Play an actual short, silent fixture from the mocked private URL.
+            # The last clip can finish and be re-rendered between Playwright polls.
+            # Capture actual playing events before the first lesson starts.
+            page.evaluate("""() => {
+              window.playedLessons = [];
+              document.addEventListener("playing", e => {
+                if (e.target.matches(".screenbox video"))
+                  window.playedLessons.push(document.querySelector(".study h1").textContent);
+              }, true);
+            }""")
             page.locator("video").evaluate("v => v.play()")
             page.wait_for_function("document.querySelector('.study h1')?.textContent.includes('Lesson two')")
             page.wait_for_function("document.querySelector('video')?.readyState >= 1")
             assert page.locator("video").evaluate("(v) => v.playbackRate") == 1.5
-            page.wait_for_function("document.querySelector('video')?.paused === false || document.querySelector('video')?.ended || document.querySelector('#mediaHint')?.textContent.includes('Press play')")
+            page.wait_for_function("window.playedLessons.some(title => title.includes('Lesson two'))")
             if admin:
                 click("admin")
                 click("new")

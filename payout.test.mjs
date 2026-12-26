@@ -70,11 +70,22 @@ export async function testPayout(db,as,id){
  assert.equal((await run({...bank,amount:5001})).code,409);
  assert.equal((await run(bank)).value.status,'failed');
  await advance();
+ assert.equal((await settings()).remaining,5000);
+ scenario='completed';
+ assert.equal((await run({...bank,id:id(8),confirm:id(8)})).value.status,'completed');
+ assert.equal((await settings()).remaining,0);
+ await db.exec("reset role;update cp_private.payouts set created_at=now()-interval '25 hours';set role authenticated");
+ assert.equal((await settings()).remaining,10000);
+ assert.equal((await run(bank)).code,409); // replay after the rolling window
  scenario='timeout';
  assert.equal((await run({...send,id:id(6),confirm:id(6)})).code,502);
  await advance();
  assert.equal((await run({...send,id:id(7),confirm:id(7)})).code,409);
- assert.equal(sends,3);
+ assert.equal(sends,4);
+ await db.exec("reset role;update auth.sessions set created_at=now()-interval '11 minutes';set role authenticated");
+ assert.equal((await run({op:'list'})).code,409);
+ assert.equal((await run({...save,revision:3})).code,409);
+ assert.equal(sends,4);
  global.fetch=original;
  console.log("PASS payout owner, MFA, restricted destination, concurrent send, verification, cap, bank, timeout hold");
 }
