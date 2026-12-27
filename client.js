@@ -262,7 +262,7 @@ async function google() {
 const bundled = location.hostname === "creativepros.invalid";
 const hostedAndroid = location.origin === "https://digital-elites.vercel.app" &&
   /\bDigitalElitesAndroid\/\d+\b/.test(navigator.userAgent);
-const native = bundled || hostedAndroid;
+const native = !DE_LOCAL && (bundled || hostedAndroid);
 async function oauth() {
   await ensureClient();
   const pkce = window.DEClient(PUBLIC_URL, PUBLIC_KEY, {
@@ -609,9 +609,21 @@ function library(items, limit = Infinity) {
 const money=n=>"TSh "+Number(n).toLocaleString("en-US");
 function pricing(s){
   if(!s?.product)return "";
-  const own=state.orders?.find(o=>o.member===user.id&&o.product===s.product&&o.status!=="Imekataliwa");
+  const own=state.orders?.find(o=>o.member===user.id&&o.product===s.product&&["Inasubiri","Imethibitishwa"].includes(o.status));
   const text=s.kind==="community"?"Digital Elites Community":s.kind==="free"?tr("Free","Bure"):own?.status==="Imethibitishwa"?tr("Purchased · lifetime access","Umenunua · bila kikomo"):s.price?money(s.price):tr("Price not set","Bei haijawekwa");
   return '<p class="deCost">'+esc(text)+'</p>';
+}
+let courseService=null,courseServiceBusy=false;
+async function checkCourseService(){
+ if(courseServiceBusy)return;
+ courseServiceBusy=true;const stamp=authEpoch;let next=false;
+ try{
+  const r=await fetch(endpoint+"?course=1",{signal:AbortSignal.timeout(8000),cache:"no-store"});
+  next=r.ok&&(await r.json()).status==="ready";
+ }catch{}
+ finally{courseServiceBusy=false;courseService=next;
+  if(stamp===authEpoch&&screen==="course")render();
+ }
 }
 function checkout(s){
   if(s.published===false)return "<p>"+tr("Unpublished","Haijachapishwa")+"</p>";
@@ -621,11 +633,15 @@ function checkout(s){
   const order=state.orders?.find(o=>o.member===user.id&&o.product===s.product);
   if(order?.status==="Inasubiri"&&order.ref)
     return '<article>'+tr("Payment pending","Malipo yanasubiri")+' · '+money(order.amount)+btn("courseCheck",tr("Check payment","Kagua malipo"))+'</article>';
+  if(courseService!==true){
+    if(courseService===null&&!courseServiceBusy)checkCourseService();
+    return '<article class="deCheckoutStatus" role="status">'+(courseService===null?tr("Checking course checkout…","Inakagua malipo ya kozi…"):tr("Course checkout is not available right now. Previously purchased courses remain accessible.","Malipo ya kozi hayapatikani kwa sasa. Kozi ulizonunua bado zinapatikana.")+btn("retryCoursePayment",tr("Check again","Kagua tena"),"soft"))+'</article>';
+  }
   return '<article class="deBuy"><h2>'+tr("Buy this course","Nunua kozi hii")+'</h2><p>'+tr("One payment for lifetime access. Community membership is separate.","Lipa mara moja, soma bila kikomo. Uanachama wa Community ni tofauti.")+'</p>'+
-    (order?.status==="Imekataliwa"?'<p>'+tr("Previous payment failed.","Malipo yaliyopita hayakufaulu.")+'</p>':"")+
+    (["Imekataliwa","Imerejeshwa"].includes(order?.status)?'<p>'+tr(order?.status==="Imerejeshwa"?"Previous payment was reversed.":"Previous payment failed.",order?.status==="Imerejeshwa"?"Malipo yaliyopita yalirejeshwa.":"Malipo yaliyopita hayakufaulu.")+'</p>':"")+
     (order?.status==="Inasubiri"?'<p>'+tr("Request pending. If charged, contact support before retrying.","Ombi linasubiri. Kama umekatwa pesa, wasiliana na msaada kabla ya kujaribu tena.")+'</p>':"")+
     form("courseBuy",input("first",tr("First name","Jina la kwanza"),"text","","required maxlength=59")+input("last",tr("Last name","Jina la mwisho"),"text","","required maxlength=59")+input("phone",tr("Mobile money number","Namba ya malipo"),"tel","","required autocomplete=tel placeholder=07XXXXXXXX"),
-    tr("Pay with Snippe · ","Lipa kwa Snippe · ")+money(s.price))+'</article>';
+    tr("Pay with Snippe · ","Lipa kwa Snippe · ")+money(order?.status==="Inasubiri"?order.amount:s.price))+'</article>';
 }
 function courseHistory(admin=false){
  const list=(state.orders||[]).filter(o=>admin||o.member===user.id);
@@ -646,10 +662,12 @@ function productSettings(){
 async function coursePayment(d){
  const s=currentLesson(), stamp=authEpoch;
  if(!s?.price||!s.product||s.course_access)return;
- const ref=state.orders?.find(o=>o.member===user.id&&o.product===s.product&&o.status==="Inasubiri")?.ref;
- const body=ref?{ref}:{pid:s.product,quote:s.price,first:d.first.trim(),last:d.last.trim(),phone:d.phone.replace(/[ +()-]/g,"").replace(/^0/,"255")};
+ const pending=state.orders?.find(o=>o.member===user.id&&o.product===s.product&&o.status==="Inasubiri");
+ const ref=pending?.ref, quote=pending?.amount??s.price;
+ if(!ref&&courseService!==true)return notice(tr("Course checkout is closed.","Malipo ya kozi yamefungwa."));
+ const body=ref?{ref}:{pid:s.product,quote,first:d.first.trim(),last:d.last.trim(),phone:d.phone.replace(/[ +()-]/g,"").replace(/^0/,"255")};
  if(!ref&&!/^255[67]\d{8}$/.test(body.phone))return notice(tr("Check phone number","Kagua namba ya simu"));
- if(!ref&&!confirm((s.series||s.title)+" · "+money(s.price)+" · Snippe?"))return;
+ if(!ref&&!confirm((s.series||s.title)+" · "+money(quote)+" · Snippe?"))return;
  const token=(await db.auth.getSession()).data.session?.access_token;
  if(!token||stamp!==authEpoch)return;
  let ok=false;
@@ -2508,6 +2526,7 @@ async function act(k, d, el) {
     await sync("read",{},"admin");
     return notice(tr("Published","Imechapishwa"));
   }
+  if(k==="retryCoursePayment"){courseService=null;render();return;}
   if(k==="courseBuy"||k==="courseCheck")return coursePayment(d);
   if (k === "charge" || k === "check") {
     const ref = state.payments?.find(
@@ -2885,7 +2904,7 @@ async function reconcile() {
 }
 setInterval(reconcile, 15000);
 document.addEventListener("visibilitychange", reconcile);
-const endpoint = native
+const endpoint = native && !DE_LOCAL
   ? "https://digital-elites.vercel.app/api/payment"
   : "/api/payment";
 let enabled = false;
@@ -3124,6 +3143,9 @@ function marketAdmin(){
  input("minimum",tr("Minimum withdrawal · TZS","Kiwango cha chini · TSh"),"number",w.minimum||"","required min=1 max=2147483647"),tr("Save for future orders","Hifadhi kwa oda zijazo"))+
  '<h3>'+tr("Withdrawal review","Ukaguzi wa maombi ya fedha")+'</h3>'+
  (w.requests||[]).map(r=>'<article>'+esc(r.name)+' · '+money(r.amount)+' · '+tr("Fee","Makato")+' '+money(r.fee)+' · '+tr("Net","Utapokea")+' '+money(r.net)+' · '+statusText(r.status)+(r.status==="pending"&&!r.mine?reviewButtons("withdraw_review",r.id):"")+'</article>').join("")+
+ '<h3>'+tr("Payment reconciliation","Ukaguzi wa malipo")+'</h3>'+
+ (w.reconciliation||[]).map(r=>'<article>'+esc(r.ref)+' · '+money(r.amount)+' · '+esc(r.outcome==="late_completion"?tr("Late confirmation · investigate","Malipo yamethibitishwa kwa kuchelewa · kagua"):tr("Fee mismatch · investigate","Makato hayalingani · kagua"))+'<small> · '+esc(dt(r.last_seen))+'</small></article>').join("")+
+ (!(w.reconciliation||[]).length?'<p>'+tr("No unresolved entries.","Hakuna taarifa za ukaguzi.")+'</p>':"")+
  '<h3>'+tr("Chat moderators","Wasimamizi wa chat")+'</h3>'+
  (state.members||[]).filter(m=>!m.admin&&!m.blocked).map(m=>btn('market:moderator:'+m.id+':'+(w.mods?.includes(m.id)?'remove':'add'),esc(m.name)+' · '+(w.mods?.includes(m.id)?tr('Remove role','Ondoa jukumu'):tr('Appoint','Teua')),'wide soft')).join("")+'</details>':"");
 }

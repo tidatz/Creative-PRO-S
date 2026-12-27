@@ -28,6 +28,24 @@ const fingerprint=async db=>{
   assert(/^[a-z_]+$/.test(s+t));
   hash.update(s+'.'+t).update(JSON.stringify((await db.query('select to_jsonb(x) as v from '+s+'.'+t+' x order by 1')).rows));
  }
+ // Include the DE schema, privileges, constraints, policies and function definitions,
+ // so a data-preserving but authorization-changing rollback cannot pass.
+ for(const sql of [
+  `select n.nspname,c.relname,c.relkind,c.relrowsecurity,c.relforcerowsecurity,c.relacl::text,
+    pg_get_userbyid(c.relowner) owner from pg_class c join pg_namespace n on n.oid=c.relnamespace
+    where n.nspname in ('cp_private','auth','storage') or (n.nspname='public' and c.relname='cp_messages') order by 1,2`,
+  `select n.nspname,c.relname,k.conname,pg_get_constraintdef(k.oid) definition
+    from pg_constraint k join pg_class c on c.oid=k.conrelid join pg_namespace n on n.oid=c.relnamespace
+    where n.nspname in ('cp_private','auth','storage') or (n.nspname='public' and c.relname='cp_messages') order by 1,2,3`,
+  `select schemaname,tablename,policyname,permissive,roles,cmd,qual,with_check from pg_policies
+    where schemaname in ('cp_private','auth','storage') or (schemaname='public' and tablename='cp_messages') order by 1,2,3`,
+  `select n.nspname,p.proname,pg_get_function_identity_arguments(p.oid) args,
+    pg_get_functiondef(p.oid) definition,p.proacl::text,pg_get_userbyid(p.proowner) owner
+    from pg_proc p join pg_namespace n on n.oid=p.pronamespace
+    where p.prokind='f' and (n.nspname in ('cp_private','auth','storage') or
+     (n.nspname='public' and (left(p.proname,3) in ('cp_','de_'))))
+    order by 1,2,3`
+ ])hash.update(JSON.stringify((await db.query(sql)).rows));
  return hash.digest('hex');
 };
 const baseline=await before.query(`select p.proname,md5(pg_get_functiondef(p.oid)) def_hash

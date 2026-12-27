@@ -28,7 +28,8 @@ def login(who,action='login'):
  actor=dict(user,id='00000000-0000-4000-8000-00000000000'+str(who))
  def api(route):
   r=route.request
-  if '/api/payment?course=1' in r.url:
+  if '/api/payment?course=1' in r.url and r.method=='GET':result={'status':'ready'}
+  elif '/api/payment?course=1' in r.url:
    db.stdin.write(json.dumps(dict(who=who,fn='course_payment_fixture',data=r.post_data_json))+'\n')
    db.stdin.flush()
    reply=json.loads(db.stdout.readline())
@@ -86,6 +87,7 @@ with fixture() as db,sync_playwright() as p:
   if os.getenv("DE_VISUAL_QA"):student.screenshot(path="tmp/learner-"+str(width)+".png",full_page=True)
  student.set_viewport_size(dict(width=360,height=820))
  student.locator('.openCourse').filter(has_text='VIBE CODING').first.click()
+ student.wait_for_selector('.deBuy')
  assert student.locator('.deBuy').count() and not student.locator('main nav').count()
  assert '25,000' in student.locator('.deBuy').inner_text()
  if os.getenv("DE_VISUAL_QA"):student.screenshot(path="tmp/learner-checkout.png",full_page=True)

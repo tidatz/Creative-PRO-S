@@ -159,6 +159,25 @@ export async function testMarket(db,as,id,rpc){
   assert.equal((await read()).creator.status,'approved');
  }
  console.log("PASS three lifetime purchases and one pending across membership activation and expiry");
+ // Reconciliation preserves original sale and fees; access and available balance follow confirmed orders only.
+ await db.exec("reset role;set role anon");
+ const reconcile=(ref,outcome,gross,fee=null)=>q("select public.de_course_reconcile('fixture',$1,$2,$3,$4) r",[ref,outcome,gross,fee]);
+ await assert.rejects(reconcile("sale-test","reversed",1));
+ assert.equal((await reconcile("sale-test","completed",25000,250)).provider_fee,250);
+ assert.equal((await reconcile("sale-test","completed",25000,300)).provider_fee,250);
+ assert.equal((await reconcile("sale-test","reversed",25000,250)).status,"Imerejeshwa");
+ assert.equal((await reconcile("sale-test","reversed",25000,250)).status,"Imerejeshwa");
+ await as(3);assert.equal((await lesson()).course_access,false);assert(!(await lesson()).video);
+ await as(2);assert.equal((await read()).available,-10000);
+ await assert.rejects(act("withdraw",{amount:2000,revision:5}));
+ await db.exec("reset role;set role anon");
+ await reconcile("independent-2","expired",5000);
+ assert.equal((await reconcile("independent-2","completed",5000)).status,"Imekataliwa");
+ await as(2);assert.equal((await session(extra[2].product)).course_access,false);
+ assert.equal((await read()).reconciliation,null);
+ await as(1);assert.equal((await read()).reconciliation.length,2);
+ console.log("PASS verified reversal revokes entitlement, retains ledger, blocks overdraft; late settlement and fee conflicts queued");
+
  await db.exec("reset role;update cp_private.members set blocked=true where id='"+id(3)+"'");
  await as(3);await assert.rejects(read());
  await db.exec("reset role;set cp.aal='aal1'");

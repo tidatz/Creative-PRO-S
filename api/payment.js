@@ -19,6 +19,19 @@ function dispatch(course,action,args) {
     body: JSON.stringify({ token: env.CP_GATEWAY_TOKEN, action, ...args }),
   });
 }
+function courseReconcile(reference,result,gross,fee) {
+  return call(env.SUPABASE_URL+"/rest/v1/rpc/de_course_reconcile",{
+    method:"POST",headers:{apikey:env.SUPABASE_PUBLISHABLE_KEY,"Content-Type":"application/json"},
+    body:JSON.stringify({token:env.CP_GATEWAY_TOKEN,reference,result,gross,fee})
+  });
+}
+function settlementFee(settlement,gross){
+ if(settlement==null)return null;
+ const parts=[settlement.gross,settlement.fees,settlement.net];
+ if(!parts.every(p=>p?.currency==="TZS"&&Number.isSafeInteger(p.value)&&p.value>=0)||
+    parts[0].value!==gross||parts[0].value-parts[1].value!==parts[2].value)throw Error("invalid_settlement");
+ return parts[1].value;
+}
 const payment = "https://api.snippe.sh/v1/payments";
 const headers = () => ({
   Authorization: "Bearer " + env.SNIPPE_API_KEY,
@@ -33,13 +46,20 @@ async function verifyPayment(course,reference,who) {
   const p = await gateway("lookup", { reference, who });
   if (p.ref !== reference || !p.request_id || (who && p.member !== who)) throw Error();
   if(course && (!Number.isSafeInteger(p.amount)||p.amount<=0||!p.product))throw Error();
-  if (p.status !== "Inasubiri") return p.status;
+  if (!course && p.status !== "Inasubiri") return p.status;
   const { data } = await call(payment + "/" + reference, {
     headers: headers(),
   });
   if (course && data.metadata?.order_id !== p.request_id) throw Error();
   if (data.reference !== reference ||
       (data.metadata?.order_id != null && data.metadata.order_id !== p.request_id)) throw Error();
+  if(course){
+    if(data.amount?.value!==p.amount||data.amount?.currency!=="TZS"||data.payment_type!=="mobile")throw Error("invalid_course_amount");
+    if(!["completed","pending","expired","failed","reversed","cancelled"].includes(data.status))throw Error("invalid_course_status");
+    if(data.status==="pending")return p.status;
+    const fee=data.status==="completed"||data.status==="reversed"?settlementFee(data.settlement,p.amount):null;
+    return (await courseReconcile(reference,data.status,p.amount,fee)).status;
+  }
   if (["expired", "failed"].includes(data.status))
     return (await gateway("settle", { reference, result: data.status })).status;
   if (data.status === "pending") return p.status;
@@ -62,6 +82,7 @@ module.exports = async function handler(req, res) {
   const verify=verifyPayment.bind(null,course);
   const send = (n, status) => res.status(n).json({ status });
   if (req.method === "OPTIONS") return res.status(204).end();
+  if (env.DE_LOCAL_QA==="1"||env.VERCEL_ENV==="preview") return send(503,"closed");
   if (
     ![
       "SNIPPE_API_KEY",
@@ -73,7 +94,7 @@ module.exports = async function handler(req, res) {
     ].every((k) => env[k])
   )
     return send(503, "closed");
-  if (req.method === "GET") return send(200, "ready");
+  if (req.method === "GET") return course&&env.DE_COURSE_CHECKOUT!=="1"?send(503,"closed"):send(200,"ready");
   if (req.method !== "POST") return send(405, "error");
   try {
     if (req.query.hook === "1") {
@@ -101,7 +122,7 @@ module.exports = async function handler(req, res) {
         return send(401, "invalid");
       const event = JSON.parse(raw);
       const type=event.type ?? event.event;
-      if (!["payment.completed", "payment.failed", "payment.expired"].includes(type))
+      if (!(course?["payment.completed","payment.failed","payment.expired","payment.reversed","payment.cancelled"]:["payment.completed","payment.failed","payment.expired"]).includes(type))
         return send(200, "ignored");
       const ref=event.type ? event.data?.reference : event.reference;
       if (!validRef(ref)) return send(400,"invalid");
@@ -135,13 +156,16 @@ module.exports = async function handler(req, res) {
       )
     )
       return send(400, "details");
+    if(course&&env.DE_COURSE_CHECKOUT!=="1")return send(503,"closed");
     const {pid,quote}=req.body;
     if(course && (!Number.isSafeInteger(pid)||pid<=0||!Number.isSafeInteger(quote)||quote<1))return send(400,"details");
     const p = await gateway("reserve", course?{who,pid,quote}:{who});
     if(course && (p.member!==who||p.product!==pid||!p.request_id))throw Error();
     if(course && p.status==="Imethibitishwa")return send(200,p.status);
-    if(course && (p.status!=="Inasubiri"||p.amount!==quote))throw Error();
+    if(course && p.status!=="Inasubiri")throw Error();
     if (p.ref) return send(200, await verify(p.ref, who));
+    if(course && p.amount!==quote)throw Error();
+    if(course && (!Number.isFinite(Date.parse(p.sent))||Date.now()-Date.parse(p.sent)>23*3600000))return send(409,"manual_review");
     let created;
     try {
       created = await call(payment, {
@@ -167,7 +191,8 @@ module.exports = async function handler(req, res) {
     const reference = created.data?.reference;
     if (!validRef(reference) ||
         (created.data.metadata?.order_id != null && created.data.metadata.order_id !== p.request_id)) throw Error();
-    await gateway("bind", { who, request: p.request_id, reference });
+    const bound=await gateway("bind", { who, request: p.request_id, reference });
+    if(course&&(bound.ref!==reference||bound.request_id!==p.request_id||bound.member!==who||bound.amount!==p.amount))throw Error();
     return send(200, "Inasubiri");
   } catch {
     return send(502, "retry");
