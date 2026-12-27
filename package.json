@@ -5,7 +5,9 @@
   "main": "index.js",
   "scripts": {
     "test": "node test.mjs",
-    "build": "node build.mjs"
+    "build": "node build.mjs",
+    "test:all": "node test.mjs && node chat.test.mjs && node payment.test.cjs && node course-payment.test.cjs && node turn.test.cjs && DE_BASELINE=1 node review/restore-check.mjs && python3 apk-integrity.test.py",
+    "qa:local": "node review/local-server.mjs"
   },
   "keywords": [],
   "author": "",

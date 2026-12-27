@@ -22,6 +22,7 @@ function match(data,row,destination) {
   return data;
 }
 module.exports=async function payout(req,res) {
+  if(process.env.DE_LOCAL_QA==="1"||process.env.VERCEL_ENV==="preview")return res.status(503).json({status:"disabled"});
   res.setHeader("Cache-Control","no-store");
   const deny=(code,error)=>res.status(code).json({error});
   if(req.method!=="POST" || !/^application\/json(?:;|$)/i.test(req.headers["content-type"]||"") ||

@@ -14,6 +14,7 @@ def api(route):
   if purchased:item['url']='https://example.org/authorized'
   orders=[] if not calls else [dict(product=2,member='u',ref='tx_course',amount=25000,status='Imethibitishwa' if purchased else 'Inasubiri')]
   result=dict(me=dict(id='u',name='Asha',admin=False),active=False,sessions=[item],orders=orders,payments=[],viewing={})
+ elif '/api/payment?course=1' in r.url and r.method=='GET':result={'status':'ready'}
  elif '/api/payment?course=1' in r.url:
   calls.append(r.post_data_json)
   result=dict(status='Inasubiri' if len(calls)==1 else 'Imethibitishwa')

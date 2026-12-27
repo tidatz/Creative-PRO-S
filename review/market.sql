@@ -141,6 +141,7 @@ begin
    'available',cp_private.available(u),
    'sales',(select count(*) from cp_private.course_orders where seller=u and status='Imethibitishwa'),
    'earned',(select coalesce(sum(creator_amount),0) from cp_private.course_orders where seller=u and status='Imethibitishwa'),
+   'reconciliation',case when own then (select coalesce(jsonb_agg(jsonb_build_object('ref',o.ref,'amount',o.amount,'outcome',d.outcome,'last_seen',d.last_seen) order by d.last_seen desc),'[]'::jsonb) from cp_private.course_reconciliation d join cp_private.course_orders o on o.request_id=d.request_id) end,
    'income',case when own then (select coalesce(sum(amount-creator_amount),0) from cp_private.course_orders where status='Imethibitishwa') end,
    'saved',(select jsonb_agg(product) from cp_private.student_courses where member=u and saved),
    'applications',case when adm then (select jsonb_agg(jsonb_build_object('id',a.member,'name',m.name,'bio',a.bio)) from cp_private.creators a join cp_private.members m on a.member=m.id where a.status='pending' and a.member<>u) end,
@@ -221,6 +222,8 @@ begin
    if not found then raise exception 'forbidden';end if;
   elsif op='withdraw_review' then
    if not own or auth.jwt()->>'aal' is distinct from 'aal2' then raise exception 'forbidden';end if;
+   perform pg_advisory_xact_lock(815713,8101);
+   if verdict='approved' and exists(select from cp_private.withdrawals where id=target::uuid and cp_private.available(creator)<0) then raise exception 'invalid_balance';end if;
    update cp_private.withdrawals set status=verdict,reviewer=u,reviewed=now() where creator<>u and id=target::uuid and status='pending';
    if not found then raise exception 'forbidden';end if;
   else

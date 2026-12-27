@@ -5,6 +5,7 @@ module.exports = async function turn(req, res) {
   res.setHeader("Access-Control-Allow-Headers","authorization,content-type");
   res.setHeader("Access-Control-Allow-Methods","POST,OPTIONS");
   if (req.method==="OPTIONS") return res.status(204).end();
+  if(process.env.DE_LOCAL_QA==="1"||process.env.VERCEL_ENV==="preview")return res.status(503).end();
   const {TURN_KEY_ID:id,TURN_KEY_API_TOKEN:token,SUPABASE_URL:url,SUPABASE_PUBLISHABLE_KEY:apikey}=process.env;
   if(req.method==="GET")return res.status(200).json({configured:Boolean(id&&token&&url&&apikey)});
   if(req.method!=="POST")return res.status(405).end();

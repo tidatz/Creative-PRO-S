@@ -10,8 +10,9 @@ create table cp_private.course_orders(
  member uuid references cp_private.members on delete set null,
  product bigint not null references cp_private.products,
  amount integer not null check(amount>0), ref text unique,
- status text not null default 'Inasubiri' check(status in ('Inasubiri','Imethibitishwa','Imekataliwa')),
- sent timestamptz not null default now(), reviewed timestamptz);
+ status text not null default 'Inasubiri' check(status in ('Inasubiri','Imethibitishwa','Imekataliwa','Imerejeshwa')),
+ sent timestamptz not null default now(), reviewed timestamptz,
+ provider_fee integer check(provider_fee between 0 and amount), reversed_at timestamptz);
 create unique index one_course_purchase on cp_private.course_orders(member,product)
  where status in ('Inasubiri','Imethibitishwa');
 create table cp_private.course_legacy(member uuid references cp_private.members on delete cascade,
@@ -84,6 +85,53 @@ begin
 end $$;
 revoke all on function public.de_course_settings(bigint,integer,text) from public,anon;
 grant execute on function public.de_course_settings(bigint,integer,text) to authenticated;
+-- Keep provider facts separately from the customer's payment and entitlement.
+-- No automatic refund, fee allocation, or cash payout.
+create table cp_private.course_reconciliation(
+ request_id uuid references cp_private.course_orders on delete restrict,
+ outcome text not null check(outcome in ('late_completion','fee_mismatch')),
+ first_seen timestamptz not null default now(), last_seen timestamptz not null default now(),
+ primary key(request_id,outcome));
+alter table cp_private.course_reconciliation enable row level security;
+revoke all on cp_private.course_reconciliation from public,anon,authenticated;
+
+create function public.de_course_reconcile(token text, reference text, result text, gross integer, fee integer default null)
+returns jsonb language plpgsql security definer set search_path='' as $$
+declare o cp_private.course_orders;
+begin
+ if not exists(select from cp_private.gateway where digest=sha256(convert_to(token,'UTF8'))) then raise exception 'forbidden';end if;
+ if reference is null or reference !~ '^[a-zA-Z0-9_-]{5,100}$' or
+    result is null or result not in ('completed','pending','expired','failed','reversed','cancelled') then raise exception 'invalid_result';end if;
+ -- Serializes reconciliation with withdrawal reserve/approval in market.sql.
+ perform pg_advisory_xact_lock(815713,8101);
+ select * into o from cp_private.course_orders where ref=reference for update;
+ if not found or gross is distinct from o.amount or (fee is not null and (fee<0 or fee>gross)) then raise exception 'invalid_amount';end if;
+ if result='completed' and o.status in ('Imekataliwa','Imerejeshwa') then
+  insert into cp_private.course_reconciliation(request_id,outcome) values(o.request_id,'late_completion')
+   on conflict(request_id,outcome) do update set last_seen=now();
+  return to_jsonb(o);
+ end if;
+ if fee is not null and o.provider_fee is not null and fee<>o.provider_fee then
+  insert into cp_private.course_reconciliation(request_id,outcome) values(o.request_id,'fee_mismatch')
+   on conflict(request_id,outcome) do update set last_seen=now();
+  -- Retain the first verified fee and still honor a verified reversal.
+  fee:=null;
+ end if;
+ if result='reversed' and o.status<>'Imerejeshwa' then
+  update cp_private.course_orders set status='Imerejeshwa',reversed_at=now(),reviewed=now(),provider_fee=coalesce(provider_fee,fee)
+   where request_id=o.request_id returning * into o;
+ elsif result='completed' and o.status in ('Inasubiri','Imethibitishwa') then
+  update cp_private.course_orders set status='Imethibitishwa',
+   reviewed=coalesce(reviewed,now()),provider_fee=coalesce(provider_fee,fee)
+   where request_id=o.request_id returning * into o;
+ elsif result in ('expired','failed','cancelled') and o.status='Inasubiri' then
+  update cp_private.course_orders set status='Imekataliwa',reviewed=now()
+   where request_id=o.request_id returning * into o;
+ end if;
+ return to_jsonb(o);
+end $$;
+revoke all on function public.de_course_reconcile(text,text,text,integer,integer) from public,authenticated;
+grant execute on function public.de_course_reconcile(text,text,text,integer,integer) to anon;
 create function public.de_course_gateway(token text,action text,who uuid default null,pid bigint default null,
  quote integer default null,request uuid default null,reference text default null,result text default null)
  returns jsonb language plpgsql security definer set search_path='' as $$
@@ -93,15 +141,16 @@ begin
  if action='reserve' then
   perform 1 from cp_private.members where id=who and not blocked for update;
   if not found then raise exception 'forbidden';end if;
-  select price into amount_due from cp_private.products where id=pid and published and exists(select from cp_private.sessions where product=pid and replay) for share;
-  if not found or amount_due is distinct from quote then raise exception 'price_changed';end if;
-  select * into o from cp_private.course_orders where member=who and product=pid and status<>'Imekataliwa' for update;
+  select * into o from cp_private.course_orders where member=who and product=pid and status in ('Inasubiri','Imethibitishwa') for update;
   if not found then
+   select price into amount_due from cp_private.products where id=pid and published and exists(select from cp_private.sessions where product=pid and replay) for share;
+   if not found or amount_due is distinct from quote or amount_due<=0 then raise exception 'price_changed';end if;
    if (select count(*) from cp_private.course_orders where member=who and sent>now()-interval '1 hour')>=5 then raise exception 'slow';end if;
    insert into cp_private.course_orders(member,product,amount) values(who,pid,amount_due) returning * into o;
   end if;
-  if o.amount<>quote and o.status='Inasubiri' then raise exception 'resolve_previous_order';end if;
+  if o.status='Inasubiri' and o.ref is null and o.amount is distinct from quote then raise exception 'resolve_previous_order';end if;
  elsif action='bind' then
+  if reference is null or reference !~ '^[a-zA-Z0-9_-]{5,100}$' or exists(select from cp_private.payments where ref=reference) then raise exception 'invalid_reference';end if;
   update cp_private.course_orders set ref=reference where request_id=request and member=who and ref is null and status='Inasubiri' returning * into o;
   if not found then select * into o from cp_private.course_orders where request_id=request and member=who and ref=reference;end if;
  elsif action='lookup' then
@@ -109,10 +158,9 @@ begin
  elsif action='cancel' then
   update cp_private.course_orders set status='Imekataliwa',reviewed=now() where request_id=request and member=who and ref is null and status='Inasubiri' returning * into o;
  elsif action='settle' then
-  select * into o from cp_private.course_orders where ref=reference for update;
-  if o.status='Inasubiri' and result in ('completed','expired','failed') then
-   update cp_private.course_orders set status=case when result='completed' then 'Imethibitishwa' else 'Imekataliwa' end,reviewed=now() where request_id=o.request_id returning * into o;
-  end if;
+  select * into o from cp_private.course_orders where ref=reference;
+  if not found then raise exception 'missing';end if;
+  return public.de_course_reconcile(token,reference,result,o.amount,null);
  end if;
  if o.request_id is null then raise exception 'missing';end if;
  return to_jsonb(o);
